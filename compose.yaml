@@ -1,0 +1,16 @@
+services:
+  agent-memory:
+    build: .
+    restart: unless-stopped
+    environment:
+      AGENT_MEMORY_HOST: "0.0.0.0"
+      AGENT_MEMORY_PORT: "8000"
+      AGENT_MEMORY_DB: "/data/memory.db"
+      AGENT_MEMORY_TUNNEL_PORT: "${AGENT_MEMORY_TUNNEL_PORT:-8000}"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - agent-memory-data:/data
+
+volumes:
+  agent-memory-data:

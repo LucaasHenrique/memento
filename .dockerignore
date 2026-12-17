@@ -1,0 +1,11 @@
+**
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src/
+!src/**
+!scripts/
+!scripts/backup.py
+**/__pycache__/
+**/*.py[cod]

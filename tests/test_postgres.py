@@ -1,12 +1,14 @@
 import os
 import sqlite3
-from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from uuid import uuid4
+from threading import Barrier
 
 import pytest
 
-from memento.database import Database, StorageError
+from memento import collaboration_models as collaboration
+from memento import postgres as postgres_module
+from memento.database import Database, RequestConflict, StorageError
 from memento.migrate import import_sqlite
 from memento.models import (
     ContextInput,
@@ -18,35 +20,9 @@ from memento.models import (
 )
 from memento.postgres import PostgresDatabase
 from memento.semantic import EmbeddingError, SemanticIndex
+from memento.services.collaboration import CollaborationError, CollaborationService
 from memento.services.memory import MemoryService
 from scripts.smoke_test import call, client, exercise, local_server
-
-
-@pytest.fixture
-def postgres_dsn() -> Iterator[str]:
-    dsn = os.environ.get("MEMENTO_TEST_POSTGRES_DSN")
-    if not dsn:
-        pytest.skip("PostgreSQL de teste não configurado")
-    import psycopg
-    from psycopg import sql
-    from psycopg.conninfo import make_conninfo
-
-    schema = f"test_{uuid4().hex}"
-    identifier = sql.Identifier(schema)
-    with psycopg.connect(dsn, autocommit=True) as admin:
-        admin.execute("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public")
-        admin.execute(sql.SQL("CREATE SCHEMA {}").format(identifier))
-        try:
-            yield make_conninfo(dsn, options=f"-csearch_path={schema},public")
-        finally:
-            admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(identifier))
-
-
-@pytest.fixture
-def postgres(postgres_dsn: str) -> PostgresDatabase:
-    database = PostgresDatabase(postgres_dsn)
-    database.initialize()
-    return database
 
 
 async def test_postgres_mcp(postgres_dsn: str, tmp_path: Path) -> None:
@@ -220,3 +196,288 @@ def test_portuguese_benchmark(postgres) -> None:
         print(f"{mode}: {hits}; consultas em {time.perf_counter() - start:.3f} s")
     print(f"Indexação de {len(records)} registros em {indexing:.3f} s")
     assert scores["text"] == {1: 2, 3: 2}
+
+
+def _agent(
+    service: CollaborationService, name: str, project: str = "coordination"
+) -> collaboration.Agent:
+    return service.register_agent(
+        collaboration.AgentCommand(project=project, agent=name, request_id="register")
+    )
+
+
+def _task(service: CollaborationService, *, request_id: str = "create") -> collaboration.Task:
+    return service.create_task(
+        collaboration.CreateTaskInput(
+            project="coordination",
+            agent="first",
+            request_id=request_id,
+            title="Implement a migration",
+            description="Write tests on a dedicated branch.",
+            branch="work/migration",
+        )
+    )
+
+
+def _claim(task_id: int, agent: str, request_id: str = "claim") -> collaboration.ClaimTaskInput:
+    return collaboration.ClaimTaskInput(
+        project="coordination",
+        task_id=task_id,
+        agent=agent,
+        request_id=request_id,
+    )
+
+
+def test_collaboration_upgrade_preserves_existing_memories(
+    postgres_dsn: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = PostgresDatabase(postgres_dsn)
+    with monkeypatch.context() as old:
+        old.setattr(postgres_module, "POSTGRES_MIGRATIONS", postgres_module.POSTGRES_MIGRATIONS[:1])
+        database.initialize()
+        original = MemoryService(database).save_memory(memory())
+    database.initialize()
+    database.initialize()
+    assert MemoryService(database).get_context(ContextInput(project=original.project)).memories == [
+        original
+    ]
+    service = CollaborationService(database)
+    assert _agent(service, "first").name == "first"
+    assert _task(service).status == "pending"
+    with database.connection() as connection:
+        versions = connection.execute("SELECT version FROM agent_memory_schema ORDER BY version")
+        assert [row["version"] for row in versions.fetchall()] == [1, 2]
+
+
+def test_concurrent_claims_have_one_winner(postgres: PostgresDatabase) -> None:
+    service = CollaborationService(postgres)
+    for name in ("first", "second"):
+        _agent(service, name)
+    task = _task(service)
+    barrier = Barrier(2)
+
+    def claim(name: str) -> collaboration.TaskLease | None:
+        request = _claim(task.id, name)
+        barrier.wait(timeout=5)
+        try:
+            return service.claim_task(request)
+        except CollaborationError as exc:
+            assert str(exc) == "The task is not available to claim."
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(claim, ("first", "second")))
+    (winner,) = [result for result in results if result is not None]
+    assert winner.task.status == "in_progress"
+    assert winner.task.assignee in {"first", "second"}
+    assert service.claim_task(_claim(task.id, winner.task.assignee)) == winner
+    audit = service.list_task_events(collaboration.EventListInput(project=task.project))
+    assert [entry.kind for entry in audit.events] == ["created", "claimed"]
+
+
+def test_leases_renew_expire_and_fence_a_reassigned_agent(postgres: PostgresDatabase) -> None:
+    service = CollaborationService(postgres)
+    for name in ("first", "second"):
+        _agent(service, name)
+    task = _task(service)
+    first = service.claim_task(_claim(task.id, "first"))
+    heartbeat = collaboration.HeartbeatInput(
+        project=task.project,
+        agent="first",
+        request_id="extend",
+        task_id=task.id,
+        lease_id=first.lease_id,
+        lease_seconds=900,
+    )
+    renewed = service.heartbeat(heartbeat)
+    assert renewed.lease.lease_id == first.lease_id
+    assert renewed.lease.task.lease_expires_at > first.task.lease_expires_at
+    assert service.heartbeat(heartbeat) == renewed
+
+    with postgres.connection(write=True) as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at = clock_timestamp() - interval '1 second' "
+            "WHERE id = ?",
+            (task.id,),
+        )
+
+    claimable = service.list_tasks(
+        collaboration.TaskListInput(project=task.project, claimable_only=True)
+    )
+    assert [item.id for item in claimable.tasks] == [task.id]
+    stale = collaboration.CompleteTaskInput(
+        project=task.project,
+        agent="first",
+        request_id="finish",
+        task_id=task.id,
+        lease_id=first.lease_id,
+    )
+    with pytest.raises(CollaborationError, match="not active"):
+        service.complete_task(stale)
+    with pytest.raises(CollaborationError, match="not active"):
+        service.heartbeat(heartbeat.model_copy(update={"request_id": "stale-heartbeat"}))
+
+    next_claim = service.claim_task(_claim(task.id, "second"))
+    assert next_claim.lease_id != first.lease_id
+    with pytest.raises(CollaborationError, match="not active"):
+        service.complete_task(stale)
+    with pytest.raises(CollaborationError, match="not active"):
+        service.complete_task(stale.model_copy(update={"agent": "second"}))
+
+    finish = stale.model_copy(
+        update={"agent": "second", "lease_id": next_claim.lease_id, "note": "Tests passed"}
+    )
+    completed = service.complete_task(finish)
+    assert completed.status == "completed" and completed.assignee is None
+    assert service.complete_task(finish) == completed
+    with pytest.raises(RequestConflict):
+        service.complete_task(finish.model_copy(update={"outcome": "failed"}))
+    with pytest.raises(CollaborationError, match="not available"):
+        service.claim_task(_claim(task.id, "first", request_id="closed"))
+    timeline = service.list_task_events(
+        collaboration.EventListInput(project=task.project, task_id=task.id)
+    )
+    assert [event.kind for event in timeline.events] == [
+        "created",
+        "claimed",
+        "renewed",
+        "lease_expired",
+        "claimed",
+        "completed",
+    ]
+    assert timeline.events[-1].detail == "Tests passed"
+
+
+@pytest.mark.parametrize("outcome", ["failed", "cancelled"])
+def test_release_and_terminal_states(postgres: PostgresDatabase, outcome: str) -> None:
+    service = CollaborationService(postgres)
+    _agent(service, "first")
+    task = _task(service)
+    first = service.claim_task(_claim(task.id, "first"))
+    release = collaboration.LeaseCommand(
+        project=task.project,
+        agent="first",
+        request_id="release",
+        task_id=task.id,
+        lease_id=first.lease_id,
+    )
+    released = service.release_task(release)
+    assert released.status == "pending" and released.lease_expires_at is None
+    assert service.release_task(release) == released
+    second = service.claim_task(_claim(task.id, "first", request_id="new-claim"))
+    with pytest.raises(CollaborationError, match="not active"):
+        service.release_task(release.model_copy(update={"request_id": "stale-release"}))
+    result = service.complete_task(
+        collaboration.CompleteTaskInput(
+            project=task.project,
+            agent="first",
+            request_id="end",
+            task_id=task.id,
+            lease_id=second.lease_id,
+            outcome=outcome,
+        )
+    )
+    assert result.status == outcome
+
+
+def test_tasks_and_messages_are_project_scoped_and_paginated(postgres: PostgresDatabase) -> None:
+    service = CollaborationService(postgres)
+    assert _agent(service, "first") == _agent(service, "first")
+    _agent(service, "second")
+    _agent(service, "third")
+    _agent(service, "first", project="elsewhere")
+    task = _task(service)
+    assert _task(service) == task
+    following = _task(service, request_id="next")
+    first_page = service.list_tasks(collaboration.TaskListInput(project=task.project, limit=1))
+    assert first_page.tasks == [task] and first_page.next_cursor == task.id
+    second_page = service.list_tasks(
+        collaboration.TaskListInput(
+            project=task.project,
+            cursor=first_page.next_cursor,
+            limit=1,
+        )
+    )
+    assert second_page.tasks == [following] and second_page.next_cursor is None
+    with pytest.raises(CollaborationError, match="No such task"):
+        service.claim_task(_claim(task.id, "first").model_copy(update={"project": "elsewhere"}))
+    with pytest.raises(CollaborationError, match="not registered"):
+        service.claim_task(_claim(task.id, "unknown"))
+
+    request = collaboration.SendMessageInput(
+        project=task.project,
+        task_id=task.id,
+        agent="first",
+        recipient="second",
+        message="Your branch is ready.",
+        request_id="send",
+    )
+    sent = service.send_message(request)
+    assert service.send_message(request) == sent
+    with pytest.raises(RequestConflict):
+        service.send_message(request.model_copy(update={"message": "Different"}))
+    filters = collaboration.EventListInput(project=task.project, task_id=task.id)
+    public = service.list_task_events(filters)
+    assert [event.kind for event in public.events] == ["created"]
+    received = service.list_task_events(filters.model_copy(update={"agent": "second", "limit": 1}))
+    assert received.next_cursor == public.events[0].id
+    assert service.list_task_events(
+        filters.model_copy(update={"agent": "second", "cursor": received.next_cursor})
+    ).events == [sent]
+    assert service.list_task_events(filters.model_copy(update={"agent": "third"})) == public
+    assert (
+        service.list_task_events(filters.model_copy(update={"project": "elsewhere"})).events == []
+    )
+
+
+async def test_collaboration_tools_over_mcp(postgres_dsn: str, tmp_path: Path) -> None:
+    with local_server(
+        tmp_path / "unused.sqlite", environment={"MEMENTO_POSTGRES_DSN": postgres_dsn}
+    ) as url:
+        project = "coordination-mcp"
+        async with client(url) as first, client(url) as second:
+            await call(
+                first, "register_agent", project=project, agent="first", request_id="register"
+            )
+            await call(
+                second, "register_agent", project=project, agent="second", request_id="register"
+            )
+            task = await call(
+                first,
+                "create_task",
+                project=project,
+                agent="first",
+                request_id="create",
+                title="Create tests",
+                description="Verify the isolated worker",
+            )
+            lease = await call(
+                second,
+                "claim_task",
+                project=project,
+                agent="second",
+                request_id="claim",
+                task_id=task["id"],
+            )
+            busy = await first.call_tool(
+                "claim_task",
+                dict(
+                    project=project,
+                    agent="first",
+                    request_id="claim",
+                    task_id=task["id"],
+                ),
+            )
+            assert busy.is_error and "not available" in busy.content[0].text
+            result = await call(
+                second,
+                "complete_task",
+                project=project,
+                agent="second",
+                request_id="finish",
+                task_id=task["id"],
+                lease_id=lease["lease_id"],
+            )
+            assert result["status"] == "completed"
+            page = await call(first, "list_tasks", project=project, status="completed")
+            assert page["tasks"] == [result]

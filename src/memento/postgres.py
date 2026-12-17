@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
+from memento.collaboration_schema import COLLABORATION_MIGRATION
 from memento.database import MIGRATION_1, Cursor, Database, StorageError
 
 VECTOR_SCHEMA = """
@@ -23,6 +24,7 @@ POSTGRES_MIGRATIONS = (
         for statement in MIGRATION_1
     )
     + (VECTOR_SCHEMA,),
+    COLLABORATION_MIGRATION,
 )
 
 

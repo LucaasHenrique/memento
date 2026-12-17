@@ -8,6 +8,7 @@ from mcp.server.lowlevel import Server
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import TypeAdapter, ValidationError
 
+from memento import collaboration_models as collaboration
 from memento.config import Settings
 from memento.database import RequestConflict, StorageError
 from memento.models import (
@@ -28,6 +29,8 @@ from memento.models import (
     SearchResult,
     SummaryInput,
 )
+from memento.postgres import PostgresDatabase
+from memento.services.collaboration import CollaborationError, CollaborationService
 from memento.services.memory import MemoryService
 
 MAX_REQUEST_BYTES = 128 * 1024
@@ -139,6 +142,74 @@ def build_server(service: MemoryService) -> Server[Any]:
             read_only=True,
         )
 
+    if isinstance(service.database, PostgresDatabase):
+        coordination = CollaborationService(service.database)
+        register(
+            "register_agent",
+            "Register an agent label in a project.",
+            collaboration.AgentCommand,
+            collaboration.Agent,
+            coordination.register_agent,
+        )
+        register(
+            "heartbeat",
+            "Update agent presence and optionally renew an active task lease.",
+            collaboration.HeartbeatInput,
+            collaboration.HeartbeatResult,
+            coordination.heartbeat,
+        )
+        register(
+            "create_task",
+            "Create a pending project task.",
+            collaboration.CreateTaskInput,
+            collaboration.Task,
+            coordination.create_task,
+        )
+        register(
+            "claim_task",
+            "Atomically claim a pending task or reclaim a task after its lease expires.",
+            collaboration.ClaimTaskInput,
+            collaboration.TaskLease,
+            coordination.claim_task,
+        )
+        register(
+            "release_task",
+            "Return a task to pending using its active lease.",
+            collaboration.LeaseCommand,
+            collaboration.Task,
+            coordination.release_task,
+        )
+        register(
+            "complete_task",
+            "Complete, fail, or cancel a task using its active lease.",
+            collaboration.CompleteTaskInput,
+            collaboration.Task,
+            coordination.complete_task,
+        )
+        register(
+            "list_tasks",
+            "List project tasks by ascending ID, with optional status and claimability filters.",
+            collaboration.TaskListInput,
+            collaboration.TaskPage,
+            coordination.list_tasks,
+            read_only=True,
+        )
+        register(
+            "send_message",
+            "Record a message for another registered agent in the project.",
+            collaboration.SendMessageInput,
+            collaboration.TaskEvent,
+            coordination.send_message,
+        )
+        register(
+            "list_task_events",
+            "Read project task transitions and messages for the supplied agent label.",
+            collaboration.EventListInput,
+            collaboration.EventPage,
+            coordination.list_task_events,
+            read_only=True,
+        )
+
     async def list_tools(
         _ctx: ServerRequestContext[Any], _params: types.PaginatedRequestParams | None
     ) -> types.ListToolsResult:
@@ -163,7 +234,7 @@ def build_server(service: MemoryService) -> Server[Any]:
             )
             detail = f" Revise os campos: {', '.join(invalid)}." if invalid else ""
             return _tool_error(f"Argumentos inválidos.{detail}")
-        except (RequestConflict, StorageError) as exc:
+        except (CollaborationError, RequestConflict, StorageError) as exc:
             return _tool_error(str(exc))
         return types.CallToolResult(
             structured_content=result.model_dump(mode="json"),

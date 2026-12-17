@@ -6,7 +6,14 @@ over SSH, and sync the code separately with Git. The server needs no LLM or mode
 credentials. Native agent sessions, processes, and local files stay on their
 original machines.
 
-## Run locally
+## Deploy with PostgreSQL
+
+The default Compose deployment uses PostgreSQL with pgvector and publishes
+MCP only on `127.0.0.1:8000`. Set up the database passwords before starting
+the service. If you already have a SQLite volume, follow the migration
+procedure to keep its data. [VM setup and migration](docs/operations.md) · [Upgrade an existing installation](docs/operations.md#upgrade-an-existing-agent-memory-deployment)
+
+## Run locally with SQLite
 
 Install Python 3.12 or newer and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
@@ -36,6 +43,7 @@ Export the variables in your shell, or copy [.env.example](.env.example) to
 | `MEMENTO_MAX_CONTEXT` | `20` | Default context limit, from 1 to 50. |
 | `MEMENTO_TUNNEL_PORT` | Unset | Alternative local SSH tunnel port accepted in Host and Origin headers. |
 | `MEMENTO_POSTGRES_DSN` | Unset | Enables the PostgreSQL backend, which requires pgvector. |
+| `MEMENTO_POSTGRES_PASSWORD_FILE` | Unset | Reads the PostgreSQL password from a one-line UTF-8 file. |
 | `MEMENTO_MODEL_DIR` | Unset | Loads the local semantic model when using PostgreSQL. |
 
 ## MCP tools
@@ -66,16 +74,27 @@ results exist. Context and hybrid search cap the structured JSON response at
 
 ## VM deployment, SSH, and data recovery
 
-The current Compose setup uses SQLite. Run `docker compose up -d --build` on
-the VM to publish the port on `127.0.0.1:8000` and store data in a persistent
-volume. Connect from the laptop over an SSH tunnel. Any client that can reach
+Compose stores the database in a persistent volume on the VM. Connect from the
+laptop over an SSH tunnel. Any client that can reach
 the endpoint can read and write every project. Keep the endpoint private.
 [Security](docs/security.md)
+
+From a client machine with Codex CLI and SSH access to the hub, launch Codex
+and open the tunnel in one command.
+
+```sh
+./scripts/connect-codex.sh user@hub-vm
+```
+
+Use the same project slug on each machine. On a fresh client, you can copy
+just the launcher. [Client quick start](docs/integration.md#quick-connect-from-a-new-machine)
 
 - [VM operations, backup, and restore](docs/operations.md)
 - [Codex integration and laptop → VM → laptop walkthrough](docs/integration.md)
 - [Example instructions for projects using Memento](docs/consumer-agents.md)
 - [PostgreSQL, migration, and semantic memory](docs/semantic.md)
+- [Distributed task coordination and messaging](docs/collaboration.md)
+- [Authenticated HTTPS deployment](docs/authentication.md)
 - [Architecture and contracts](docs/architecture.md)
 - [Progress and verification results](docs/progress.md)
 

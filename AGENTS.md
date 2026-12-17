@@ -1,17 +1,21 @@
 # Memento
 
 - Check the [progress log](docs/progress.md) before resuming work.
-- Phase 6 has been verified locally. Keep SQLite as the default while the
-  PostgreSQL rollout is deferred. Before Phase 7, make PostgreSQL the primary
-  backend and verify migration and restore on the VM. PostgreSQL requires
-  pgvector. The semantic model is optional. [PostgreSQL guide](docs/semantic.md)
+- The default Compose deployment uses PostgreSQL with pgvector. The native
+  quick start and the legacy Compose file still support SQLite. Distributed
+  coordination requires PostgreSQL. Verify the rollout and restore on the VM
+  before using the deployment there. The semantic model is optional.
+  [Operations guide](docs/operations.md) · [Collaboration guide](docs/collaboration.md)
 - Use Python 3.12 or later and preserve the lockfile. Run `uv sync --locked`,
   `uv run --locked ruff check .`, `uv run --locked ruff format --check .`, and
   `uv run --locked pytest -q`.
-- Use temporary databases for SQLite tests and the smoke test. For the PostgreSQL
-  suite, install the required extras and point `MEMENTO_TEST_POSTGRES_DSN`
-  at a dedicated test database. Set `MEMENTO_TEST_MODEL_DIR` to evaluate
-  the real model. Record observed results in the [progress log](docs/progress.md).
+- Use temporary databases for SQLite tests and the smoke test. For the full
+  suite, set `MEMENTO_TEST_POSTGRES_DSN` to a dedicated PostgreSQL test
+  database and `MEMENTO_TEST_MODEL_DIR` to the verified model directory.
+  Run `uv run --locked --extra postgres --extra semantic pytest -q` and
+  record observed results in the [progress log](docs/progress.md).
+- Use the [OAuth and HTTPS deployment guide](docs/authentication.md) for multi-user
+  access. Use synthetic keys, credentials, and records in security tests.
 - Keep persistence, services, and transport separate. Keep the service private
   and follow the [security guidance](docs/security.md).
 - Use the [AGENTS.md example](docs/consumer-agents.md) to set up a project that

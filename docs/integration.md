@@ -1,10 +1,36 @@
 # Codex CLI integration
 
-## Access from both machines
+## Quick connect from a new machine
 
-On the VM, keep the [private service](operations.md) on `127.0.0.1:8000`.
-On the laptop, replace `user@vm` with the actual SSH destination and keep the
-tunnel open.
+Keep the [private service](operations.md) running on the hub VM at
+`127.0.0.1:8000`. On a laptop or another VM with OpenSSH, Codex CLI, and SSH
+access to the hub, run the launcher from the Memento checkout.
+
+```sh
+./scripts/connect-codex.sh user@hub-vm
+```
+
+It opens a loopback-only tunnel, starts Codex with this session's MCP
+configuration, and closes the tunnel when Codex exits. The MCP endpoint setting
+is scoped to that Codex invocation. Use the same project slug across
+machines. The launcher supports POSIX shells on Linux, macOS, and WSL.
+
+To use it from a project checkout on a new machine, copy just the launcher
+from a trusted copy on the hub and run it using your existing SSH destination.
+
+```sh
+scp user@hub-vm:/path/to/memento/scripts/connect-codex.sh .
+sh ./connect-codex.sh user@hub-vm
+```
+
+Use `/mcp` in Codex to check the connection. To use a different local port,
+set `MEMENTO_TUNNEL_PORT` to the same alternative port allowed by the hub.
+
+## Manual setup
+
+On the hub VM itself, Codex can access `127.0.0.1:8000` directly.
+On a laptop or another VM, replace `user@vm` with your SSH destination and
+keep this tunnel open.
 
 ```sh
 ssh -N -o ExitOnForwardFailure=yes \
@@ -32,17 +58,28 @@ Alternatively, add this block to `~/.codex/config.toml`.
 url = "http://127.0.0.1:8000/mcp"
 ```
 
+For an earlier Codex entry named `agent-memory`, remove that entry after
+registering `memento` at the same server URL. The launcher applies the new
+name for the session.
+
 Reopen Codex and use `/mcp` to check which tools the session can access.
 For other MCP clients, select Streamable HTTP and use the URL reachable from
 that machine. [Codex MCP documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
 
+## Authenticated connections
+
+The SSH examples above use the default private endpoint. For multi-user access,
+set Codex to the configured HTTPS resource URL and complete the issuer's OAuth
+login with a supported client. A project operator must grant your subject a
+project role. [Authenticated setup](authentication.md)
+
 ## Laptop → VM → laptop walkthrough
 
 The workflow was simulated locally with MCP clients and temporary Git clones.
-The two-machine test with Codex sessions and an SSH tunnel is pending. After
-migrating to PostgreSQL, repeat this walkthrough using the same server address
-and port. Compare the memory and checkpoint IDs with those recorded in SQLite.
-[Migration guide](semantic.md)
+The two-machine test with Codex sessions and an SSH tunnel is pending. Compose
+now uses PostgreSQL. When migrating an existing SQLite deployment, use the same
+server address and port and compare memory and checkpoint IDs with those recorded
+before the switch. [Migration guide](operations.md#migrate-an-existing-compose-sqlite-volume)
 
 1. Clone the same Git repository on both machines and choose a shared test slug.
    Add the [example instructions](consumer-agents.md) to the project's `AGENTS.md`.

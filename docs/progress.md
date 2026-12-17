@@ -2,14 +2,18 @@
 
 ## Current status
 
-Phases 1 through 6 are implemented and verified locally. SQLite remains the
-default backend and is used by Compose. PostgreSQL support is available and
-requires pgvector. The local semantic model is optional.
+Memento has completed work through Phase 8 and passed local verification.
+The default Compose deployment uses PostgreSQL with pgvector. Native SQLite
+and the legacy Compose file still serve memory and checkpoint workflows. The
+authenticated HTTPS overlay adds OAuth and project permissions for multi-user
+access. Clients with SSH access can use the
+[one-command Codex launcher](integration.md#quick-connect-from-a-new-machine).
+An existing installation can [switch to Memento while keeping its data](operations.md#upgrade-an-existing-agent-memory-deployment).
 
-Before Phase 7, adopt PostgreSQL as the primary database and verify snapshot
-migration, restore, and service access on the VM. Container verification on the
-VM and the laptop → VM → laptop Codex test over SSH are pending. Phases 7 through
-9 have yet to begin.
+PostgreSQL deployment, restore, coordination, and HTTPS authorization passed
+in Docker on the Fedora host. The VM deployment, the live OAuth issuer, and the
+laptop → VM → laptop Codex handoff remain pending. The management interface
+is the next planned phase (Phase 9).
 
 ## Phase 1 — Setup and persistence
 
@@ -59,9 +63,9 @@ backed up changes still in the WAL, and restored the record while preserving
 the original database. It also tested an existing destination and an invalid
 source database.
 
-The local environment had no Docker daemon or Podman. Building and running the
-image, checking the runtime user and volume, and testing direct access from
-another machine remain part of VM verification.
+The initial checks ran inside the Flatpak session, which had no Docker socket.
+The later Docker verification below used the Fedora host. Direct access from
+another machine remains part of VM verification.
 
 ## Phase 5 — Integration and handoff
 
@@ -102,3 +106,112 @@ passed, five optional cases were skipped, and the smoke test passed. On Python
 **48 tests**. On the Portuguese sample, hybrid search returned the expected
 result first in 6 of 6 queries, and text search did so in 2 of 6. The verified
 model files were kept in `data/model`. [Benchmark timings and memory use](semantic.md#local-results)
+
+## PostgreSQL rollout preparation
+
+PostgreSQL 17 with pgvector is the default deployment in Compose. A separate
+SQLite configuration reuses the original volume for export or rollback. The
+MCP container reads a file-backed application password and connects through
+an internal network. Semantic inference is available through a Compose override.
+
+Docker Compose v5.8.1 rendered all three configurations. The local PostgreSQL
+test ran the deployment's initialization script, authenticated as the
+unprivileged application role, imported a SQLite snapshot through standard
+input, read the preserved record over MCP, and restored a PostgreSQL dump
+into a separate database. The full suite passed with **53 tests**, including
+PostgreSQL and the semantic model. The locked production installation with the
+PostgreSQL extra also passed the smoke test on Python 3.12.14.
+
+This first local test ran PostgreSQL and MCP directly. The test below exercises
+the actual Compose deployment.
+
+## Docker verification on Fedora
+
+Docker Engine 29.8.0 and Compose v5.5.1 built and ran the SQLite, PostgreSQL,
+and optional semantic configurations in an isolated project. The first run
+exposed a startup race, so the image now has a health check that makes Compose
+wait for the MCP listener. The semantic override mounts the two model files
+individually to let the container read them through a private host directory.
+
+An SQLite snapshot with one project, one memory, and two checkpoints was
+imported into PostgreSQL with pgvector 0.8.2. MCP returned the original IDs
+after the import, after recreating both containers, and after restoring a
+PostgreSQL dump into a separate database. The application ran as UID 10001,
+MCP was published on host loopback, and PostgreSQL had no published port.
+A separate probe accepted loopback and refused direct TCP connections to the
+same port on all 26 non-loopback IPv4 addresses on the Fedora host.
+Reindexing and hybrid retrieval passed in the optional container. The temporary
+Compose containers, networks, and volumes were removed.
+
+The VM deployment and the two-machine Codex handoff remain pending.
+
+## Phase 7 — Distributed collaboration
+
+Added agent registration and heartbeats, project tasks with expiring leases,
+task event history, and messages. PostgreSQL migration 2 preserves existing
+records and adds the coordination tables. A project-scoped row lock serializes
+claims and other coordination writes. State, audit events, and idempotent
+responses share one transaction. A stale lease cannot renew, release, or finish
+a reclaimed task. [Coordination contracts](collaboration.md)
+
+Locked dependency sync, Ruff lint and formatting, and **60 tests** passed locally
+with PostgreSQL and the semantic model. The tests verified migration from the
+previous schema, simultaneous claims with one winner, renewal, expiry and
+reassignment, stale leases, terminal states, retries, pagination, message
+scoping, and the MCP interface.
+
+A separate Docker Compose test on Fedora started PostgreSQL with the application
+role, raced two independent MCP clients, recorded a message, and recreated the
+application container. The completed task and the event timeline persisted.
+The test used synthetic data and its temporary containers, volumes, and network
+were removed.
+
+## Phase 8 — Multi-user security and remote access
+
+Added an optional HTTPS deployment with MCP OAuth protected resource metadata
+and local JWKS validation for resource-bound RS256 access tokens. PostgreSQL
+migration 3 adds project roles, authorization auditing, and memory retention.
+The authenticated issuer and subject determine the author and collaboration
+label. A local operator manages grants and revocation. Project admins can
+export records, delete memories, preview or apply retention batches, and
+consult metrics. [Authentication and administration](authentication.md)
+
+The full suite passed with **66 tests** using PostgreSQL and the local model.
+HTTPS tests covered the resource metadata challenge, token issuer, audience,
+expiry and key rotation, project permissions, derived authorship, revocation,
+retention, exports, deletion, metrics, Host and Origin checks, request size,
+and rate limiting. Ruff lint, formatting, and locked dependency checks passed.
+
+Docker Engine 29.8.0 on Fedora ran the secure Compose overlay with a synthetic
+certificate and signed access token. The test verified a successful authorized
+write and export, rejected access after revocation with the original token, and
+removed the temporary containers, network, and volume. The test used a local
+signing key and validated the resource server side of OAuth. Client registration,
+token issuance by a live issuer, and the VM rollout require separate verification.
+
+## Quick connection for private clients
+
+Added a standalone SSH launcher for Codex CLI. A new client can run the
+launcher after setting up SSH access to the hub. The launcher opens a local
+forward, passes the MCP URL to Codex for the session, and closes the forward
+on exit. The helper uses a loopback listener.
+
+Verified on Fedora with a temporary OpenSSH server, a temporary Memento
+database, the real Codex configuration command, and the official MCP smoke
+client. The test passed memory and checkpoint calls over the tunnel, verified
+the MCP URL presented to Codex, confirmed tunnel cleanup, and rejected an
+occupied port. Verification with the user's VM is pending.
+
+## Rename to Memento
+
+Renamed the Python package and command, MCP server and Codex entry, Compose
+application service, client launcher, and documentation. Memento accepts the
+former environment variable names and OAuth scope during migration. Existing
+Compose volume identifiers and PostgreSQL database, role, and migration
+identifiers preserve the same storage.
+
+All **67 tests** and the smoke test passed. Codex recognized the new MCP entry.
+A Docker test started a service under the former name with the former
+environment variables, then started Memento under the same Compose project.
+PostgreSQL reopened the original volume, and MCP returned the same memory and
+checkpoint IDs under the new server name. Temporary resources were removed.

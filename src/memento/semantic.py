@@ -6,8 +6,8 @@ from pathlib import Path
 from threading import Lock
 from typing import Protocol
 
-from agent_memory.database import Database, Row, StorageError
-from agent_memory.models import SearchInput
+from memento.database import Database, Row, StorageError
+from memento.models import SearchInput
 
 LOGGER = logging.getLogger(__name__)
 MODEL = "intfloat/multilingual-e5-small"

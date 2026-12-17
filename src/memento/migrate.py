@@ -6,8 +6,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from agent_memory.database import StorageError
-from agent_memory.postgres import PostgresDatabase
+from memento.database import StorageError
+from memento.postgres import PostgresDatabase
 
 TABLES = ("projects", "memories", "checkpoints")
 
@@ -52,9 +52,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sqlite", type=Path)
     args = parser.parse_args()
-    dsn = os.environ.get("AGENT_MEMORY_POSTGRES_DSN")
+    dsn = os.environ.get("MEMENTO_POSTGRES_DSN")
     if not dsn:
-        parser.error("Defina AGENT_MEMORY_POSTGRES_DSN para o destino.")
+        parser.error("Defina MEMENTO_POSTGRES_DSN para o destino.")
     target = PostgresDatabase(dsn)
     try:
         target.initialize()

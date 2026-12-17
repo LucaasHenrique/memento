@@ -6,9 +6,9 @@ from uuid import uuid4
 
 import pytest
 
-from agent_memory.database import Database, StorageError
-from agent_memory.migrate import import_sqlite
-from agent_memory.models import (
+from memento.database import Database, StorageError
+from memento.migrate import import_sqlite
+from memento.models import (
     ContextInput,
     ProjectInput,
     SaveCheckpoint,
@@ -16,15 +16,15 @@ from agent_memory.models import (
     SearchInput,
     SummaryInput,
 )
-from agent_memory.postgres import PostgresDatabase
-from agent_memory.semantic import EmbeddingError, SemanticIndex
-from agent_memory.services.memory import MemoryService
+from memento.postgres import PostgresDatabase
+from memento.semantic import EmbeddingError, SemanticIndex
+from memento.services.memory import MemoryService
 from scripts.smoke_test import call, client, exercise, local_server
 
 
 @pytest.fixture
 def postgres_dsn() -> Iterator[str]:
-    dsn = os.environ.get("AGENT_MEMORY_TEST_POSTGRES_DSN")
+    dsn = os.environ.get("MEMENTO_TEST_POSTGRES_DSN")
     if not dsn:
         pytest.skip("PostgreSQL de teste não configurado")
     import psycopg
@@ -52,7 +52,7 @@ def postgres(postgres_dsn: str) -> PostgresDatabase:
 async def test_postgres_mcp(postgres_dsn: str, tmp_path: Path) -> None:
     with local_server(
         tmp_path / "unused.sqlite",
-        environment={"AGENT_MEMORY_POSTGRES_DSN": postgres_dsn},
+        environment={"MEMENTO_POSTGRES_DSN": postgres_dsn},
     ) as url:
         await exercise(url, "mcp-postgres")
         async with client(url) as session:
@@ -167,9 +167,9 @@ def test_semantic_reindex_fallback_filter_and_summary(postgres) -> None:
 def test_portuguese_benchmark(postgres) -> None:
     import time
 
-    from agent_memory.semantic import LocalEmbedder
+    from memento.semantic import LocalEmbedder
 
-    model_dir = os.environ.get("AGENT_MEMORY_TEST_MODEL_DIR")
+    model_dir = os.environ.get("MEMENTO_TEST_MODEL_DIR")
     if not model_dir:
         pytest.skip("Pesos do modelo local não configurados para a avaliação")
     samples = [

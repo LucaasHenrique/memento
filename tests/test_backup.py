@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from agent_memory.database import Database
-from agent_memory.models import ContextInput, SaveMemory
-from agent_memory.services.memory import MemoryService
+from memento.database import Database
+from memento.models import ContextInput, SaveMemory
+from memento.services.memory import MemoryService
 from scripts.backup import BackupError, backup
 
 

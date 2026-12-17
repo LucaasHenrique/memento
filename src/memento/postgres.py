@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from agent_memory.database import MIGRATION_1, Cursor, Database, StorageError
+from memento.database import MIGRATION_1, Cursor, Database, StorageError
 
 VECTOR_SCHEMA = """
 CREATE TABLE memory_embeddings (
@@ -61,7 +61,7 @@ class PostgresDatabase(Database):
                 connection.execute("SET LOCAL lock_timeout = '5s'")
                 yield connection
         except psycopg.Error:
-            raise StorageError("Falha ao acessar o PostgreSQL de Agent Memory.") from None
+            raise StorageError("Falha ao acessar o PostgreSQL de Memento.") from None
 
     def initialize(self) -> None:
         with self.connection(write=True) as connection:

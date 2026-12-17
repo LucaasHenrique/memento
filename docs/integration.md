@@ -13,22 +13,22 @@ ssh -N -o ExitOnForwardFailure=yes \
 
 If port 8000 is already in use on the laptop, change the first port in the
 forwarding specification to 8001 and use `http://127.0.0.1:8001/mcp` in the
-laptop client. On the VM, set `AGENT_MEMORY_TUNNEL_PORT=8001` in the service
+laptop client. On the VM, set `MEMENTO_TUNNEL_PORT=8001` in the service
 environment or the Compose `.env` file and apply it with
-`docker compose up -d agent-memory`.
+`docker compose up -d memento`.
 
 On each machine, register the endpoint in Codex. These commands use the default
 address.
 
 ```sh
-codex mcp add agent-memory --url http://127.0.0.1:8000/mcp
+codex mcp add memento --url http://127.0.0.1:8000/mcp
 codex mcp list
 ```
 
 Alternatively, add this block to `~/.codex/config.toml`.
 
 ```toml
-[mcp_servers.agent-memory]
+[mcp_servers.memento]
 url = "http://127.0.0.1:8000/mcp"
 ```
 

@@ -3,9 +3,9 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from agent_memory.database import RequestConflict
-from agent_memory.models import ContextInput, ProjectInput, SaveCheckpoint, SaveMemory
-from agent_memory.services.memory import CONTEXT_CHARACTER_BUDGET, MemoryService
+from memento.database import RequestConflict
+from memento.models import ContextInput, ProjectInput, SaveCheckpoint, SaveMemory
+from memento.services.memory import CONTEXT_CHARACTER_BUDGET, MemoryService
 
 
 def checkpoint(**overrides: Any) -> SaveCheckpoint:

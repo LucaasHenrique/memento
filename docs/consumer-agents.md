@@ -1,10 +1,10 @@
-# Example AGENTS.md for a project using Agent Memory
+# Example AGENTS.md for a project using Memento
 
 Add this section to the project's instructions and replace `springbank` with
 the stable slug shared by both machines.
 
 ```markdown
-## Shared Agent Memory
+## Shared Memento
 
 - Use the slug `springbank` on every machine.
 - Before starting or resuming work, call `get_context` and check the latest

@@ -2,10 +2,10 @@
 
 import argparse
 
-from agent_memory.config import Settings
-from agent_memory.models import ProjectInput
-from agent_memory.postgres import PostgresDatabase
-from agent_memory.semantic import LocalEmbedder, SemanticIndex
+from memento.config import Settings
+from memento.models import ProjectInput
+from memento.postgres import PostgresDatabase
+from memento.semantic import LocalEmbedder, SemanticIndex
 
 
 def main() -> None:

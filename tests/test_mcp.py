@@ -2,8 +2,8 @@ from http.client import HTTPConnection
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from agent_memory.config import Settings
-from agent_memory.server import transport_security
+from memento.config import Settings
+from memento.server import transport_security
 from scripts.smoke_test import TOOLS, call, client, exercise, local_server, verify
 
 
@@ -105,7 +105,7 @@ def test_http_host_origin_and_request_size(tmp_path: Path) -> None:
 
 
 def test_only_configured_tunnel_port_is_allowed() -> None:
-    settings = Settings.from_env({"AGENT_MEMORY_TUNNEL_PORT": "8001"})
+    settings = Settings.from_env({"MEMENTO_TUNNEL_PORT": "8001"})
     security = transport_security(settings)
     assert "127.0.0.1:8000" in security.allowed_hosts
     assert "127.0.0.1:8001" in security.allowed_hosts

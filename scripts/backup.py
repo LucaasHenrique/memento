@@ -19,7 +19,7 @@ def backup(source: Path, destination: Path) -> None:
         raise BackupError("O destino já existe. Informe um novo arquivo.")
 
     try:
-        with TemporaryDirectory(prefix=".agent-memory-backup-", dir=destination.parent) as temp:
+        with TemporaryDirectory(prefix=".memento-backup-", dir=destination.parent) as temp:
             snapshot = Path(temp) / "snapshot.db"
             with open(snapshot, "xb", opener=_private_open):
                 pass

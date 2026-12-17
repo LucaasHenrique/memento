@@ -36,25 +36,25 @@ class Settings:
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
         env = os.environ if env is None else env
         defaults = cls()
-        host = env.get("AGENT_MEMORY_HOST", defaults.host)
+        host = env.get("MEMENTO_HOST", defaults.host)
         if host not in {"127.0.0.1", "localhost", "::1", "0.0.0.0"}:
             raise ConfigurationError(
-                "AGENT_MEMORY_HOST deve ser loopback ou 0.0.0.0 dentro do contêiner."
+                "MEMENTO_HOST deve ser loopback ou 0.0.0.0 dentro do contêiner."
             )
-        port = _integer("AGENT_MEMORY_PORT", env.get("AGENT_MEMORY_PORT", "8000"), 65535)
-        db = env.get("AGENT_MEMORY_DB", str(defaults.db_path))
+        port = _integer("MEMENTO_PORT", env.get("MEMENTO_PORT", "8000"), 65535)
+        db = env.get("MEMENTO_DB", str(defaults.db_path))
         if not db.strip() or "\x00" in db or db == ":memory:":
-            raise ConfigurationError("AGENT_MEMORY_DB deve apontar para um arquivo SQLite.")
-        level = env.get("AGENT_MEMORY_LOG_LEVEL", defaults.log_level).upper()
+            raise ConfigurationError("MEMENTO_DB deve apontar para um arquivo SQLite.")
+        level = env.get("MEMENTO_LOG_LEVEL", defaults.log_level).upper()
         if level not in {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}:
-            raise ConfigurationError("AGENT_MEMORY_LOG_LEVEL inválido.")
-        limit = _integer("AGENT_MEMORY_MAX_CONTEXT", env.get("AGENT_MEMORY_MAX_CONTEXT", "20"), 50)
-        tunnel = env.get("AGENT_MEMORY_TUNNEL_PORT")
+            raise ConfigurationError("MEMENTO_LOG_LEVEL inválido.")
+        limit = _integer("MEMENTO_MAX_CONTEXT", env.get("MEMENTO_MAX_CONTEXT", "20"), 50)
+        tunnel = env.get("MEMENTO_TUNNEL_PORT")
         tunnel_port = (
-            None if tunnel is None else _integer("AGENT_MEMORY_TUNNEL_PORT", tunnel, 65535)
+            None if tunnel is None else _integer("MEMENTO_TUNNEL_PORT", tunnel, 65535)
         )
-        dsn = env.get("AGENT_MEMORY_POSTGRES_DSN") or None
-        model = env.get("AGENT_MEMORY_MODEL_DIR")
+        dsn = env.get("MEMENTO_POSTGRES_DSN") or None
+        model = env.get("MEMENTO_MODEL_DIR")
         if model and not dsn:
             raise ConfigurationError("O modelo semântico requer PostgreSQL com pgvector.")
         return cls(

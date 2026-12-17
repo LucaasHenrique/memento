@@ -1,7 +1,7 @@
 import json
 
-from agent_memory.database import Database, Row, StorageError
-from agent_memory.models import (
+from memento.database import Database, Row, StorageError
+from memento.models import (
     Checkpoint,
     ContextInput,
     ContextResult,
@@ -20,9 +20,9 @@ from agent_memory.models import (
     SummaryInput,
     SummarySource,
 )
-from agent_memory.repositories.checkpoints import ARRAY_FIELDS, CheckpointRepository
-from agent_memory.repositories.memories import MemoryRepository
-from agent_memory.semantic import EmbeddingError, SemanticIndex, merge_rankings
+from memento.repositories.checkpoints import ARRAY_FIELDS, CheckpointRepository
+from memento.repositories.memories import MemoryRepository
+from memento.semantic import EmbeddingError, SemanticIndex, merge_rankings
 
 CONTEXT_CHARACTER_BUDGET = 30_000
 

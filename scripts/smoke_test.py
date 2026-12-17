@@ -62,16 +62,16 @@ def local_server(
     allowed_environment = ("PATH", "SYSTEMROOT", "LANG", "LC_ALL")
     env = {key: os.environ[key] for key in allowed_environment if key in os.environ}
     env.update(
-        AGENT_MEMORY_HOST=host,
-        AGENT_MEMORY_PORT=str(port),
-        AGENT_MEMORY_DB=str(db_path),
-        AGENT_MEMORY_LOG_LEVEL="DEBUG" if log_file else "WARNING",
+        MEMENTO_HOST=host,
+        MEMENTO_PORT=str(port),
+        MEMENTO_DB=str(db_path),
+        MEMENTO_LOG_LEVEL="DEBUG" if log_file else "WARNING",
     )
     if environment:
         env.update(environment)
     with log_file.open("wb") if log_file else open(os.devnull, "wb") as output:
         with subprocess.Popen(
-            [sys.executable, "-m", "agent_memory"],
+            [sys.executable, "-m", "memento"],
             env=env,
             stdout=output,
             stderr=subprocess.STDOUT,
@@ -184,7 +184,7 @@ def main() -> None:
         operation = verify if args.verify_project else exercise
         asyncio.run(operation(args.url, project))
     else:
-        with tempfile.TemporaryDirectory(prefix="agent-memory-smoke-") as directory:
+        with tempfile.TemporaryDirectory(prefix="memento-smoke-") as directory:
             db_path = Path(directory) / "memory.db"
             with local_server(db_path) as url:
                 asyncio.run(exercise(url, project))

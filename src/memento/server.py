@@ -8,9 +8,9 @@ from mcp.server.lowlevel import Server
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import TypeAdapter, ValidationError
 
-from agent_memory.config import Settings
-from agent_memory.database import RequestConflict, StorageError
-from agent_memory.models import (
+from memento.config import Settings
+from memento.database import RequestConflict, StorageError
+from memento.models import (
     Checkpoint,
     ContextInput,
     ContextResult,
@@ -28,7 +28,7 @@ from agent_memory.models import (
     SearchResult,
     SummaryInput,
 )
-from agent_memory.services.memory import MemoryService
+from memento.services.memory import MemoryService
 
 MAX_REQUEST_BYTES = 128 * 1024
 
@@ -171,7 +171,7 @@ def build_server(service: MemoryService) -> Server[Any]:
         )
 
     return Server(
-        "agent-memory",
+        "memento",
         version="0.1.0",
         instructions="Use o mesmo slug nas máquinas. Verifique o Git ao retomar um checkpoint.",
         on_list_tools=list_tools,

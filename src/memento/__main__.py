@@ -2,12 +2,12 @@ import logging
 
 import uvicorn
 
-from agent_memory.config import ConfigurationError, Settings
-from agent_memory.database import Database, StorageError
-from agent_memory.postgres import PostgresDatabase
-from agent_memory.semantic import LocalEmbedder, SemanticIndex
-from agent_memory.server import MAX_REQUEST_BYTES, build_server, transport_security
-from agent_memory.services.memory import MemoryService
+from memento.config import ConfigurationError, Settings
+from memento.database import Database, StorageError
+from memento.postgres import PostgresDatabase
+from memento.semantic import LocalEmbedder, SemanticIndex
+from memento.server import MAX_REQUEST_BYTES, build_server, transport_security
+from memento.services.memory import MemoryService
 
 
 def main() -> int:

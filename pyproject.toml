@@ -1,5 +1,5 @@
 [project]
-name = "agent-memory"
+name = "memento"
 version = "0.1.0"
 description = "Memória e checkpoints compartilhados para agentes via MCP"
 readme = "README.md"

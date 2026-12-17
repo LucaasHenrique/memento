@@ -13,16 +13,16 @@ commands from the project directory.
 ```sh
 docker compose config
 docker compose up -d --build
-docker compose logs -f agent-memory
+docker compose logs -f memento
 ```
 
 Check the user, data directory permissions, published port, and restart.
 
 ```sh
-docker compose exec -T agent-memory id
-docker compose exec -T agent-memory sh -c 'test -w /data'
-docker compose port agent-memory 8000
-docker compose restart agent-memory
+docker compose exec -T memento id
+docker compose exec -T memento sh -c 'test -w /data'
+docker compose port memento 8000
+docker compose restart memento
 ```
 
 Expect UID 10001 and address `127.0.0.1:8000`. Compose mounts the named volume
@@ -35,7 +35,7 @@ read the data back using the same slug.
 
 ```sh
 uv run --locked python scripts/smoke_test.py --url http://127.0.0.1:8000/mcp
-docker compose up -d --force-recreate agent-memory
+docker compose up -d --force-recreate memento
 uv run --locked python scripts/smoke_test.py --url http://127.0.0.1:8000/mcp --verify-project SMOKE_SLUG
 ```
 
@@ -78,8 +78,8 @@ To create a backup under Compose and export it to the VM host, choose unused
 filenames inside and outside the volume.
 
 ```sh
-docker compose exec -T agent-memory python /app/scripts/backup.py /data/memory.db /data/snapshot.db
-(umask 077; set -C; docker compose exec -T agent-memory cat /data/snapshot.db > ./snapshot.db)
+docker compose exec -T memento python /app/scripts/backup.py /data/memory.db /data/snapshot.db
+(umask 077; set -C; docker compose exec -T memento cat /data/snapshot.db > ./snapshot.db)
 ```
 
 To restore under Compose, stop the service until you have confirmed the
@@ -87,8 +87,8 @@ replacement. The restore validates a staged copy and moves the old database
 and its sidecar files into a private directory on the volume.
 
 ```sh
-docker compose stop agent-memory
-docker compose run --rm --no-deps -T agent-memory sh -ceu '
+docker compose stop memento
+docker compose run --rm --no-deps -T memento sh -ceu '
     umask 077
     old_dir=$(mktemp -d /data/before-restore.XXXXXX)
     cat > "$old_dir/input.db"
@@ -100,7 +100,7 @@ docker compose run --rm --no-deps -T agent-memory sh -ceu '
 ' < ./snapshot.db
 ```
 
-After replacement, start the local process or run `docker compose start agent-memory`.
+After replacement, start the local process or run `docker compose start memento`.
 Check the expected context before writing new data. If replacement fails, keep
 the service stopped and check `/data` and the `before-restore.*` directory for
 the original files.

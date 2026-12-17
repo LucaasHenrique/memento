@@ -1,6 +1,6 @@
-# Agent Memory
+# Memento
 
-Agent Memory is a self-hosted MCP server that shares persistent memories and
+Memento is a self-hosted MCP server that shares persistent memories and
 checkpoints across coding agents. Run the server on a VM, reach it from your laptop
 over SSH, and sync the code separately with Git. The server needs no LLM or model
 credentials. Native agent sessions, processes, and local files stay on their
@@ -12,7 +12,7 @@ Install Python 3.12 or newer and [uv](https://docs.astral.sh/uv/getting-started/
 
 ```sh
 uv sync --locked
-uv run --locked python -m agent_memory
+uv run --locked python -m memento
 ```
 
 The default Streamable HTTP endpoint is `http://127.0.0.1:8000/mcp`.
@@ -25,18 +25,18 @@ uv run --locked python scripts/smoke_test.py
 ### Configuration
 
 Export the variables in your shell, or copy [.env.example](.env.example) to
-`.env` and run `uv run --locked --env-file .env python -m agent_memory`.
+`.env` and run `uv run --locked --env-file .env python -m memento`.
 
 | Variable | Local default | Use |
 | --- | --- | --- |
-| `AGENT_MEMORY_HOST` | `127.0.0.1` | Address to listen on. Use `0.0.0.0` inside the container. |
-| `AGENT_MEMORY_PORT` | `8000` | HTTP port. |
-| `AGENT_MEMORY_DB` | `./data/memory.db` | SQLite file on local storage. |
-| `AGENT_MEMORY_LOG_LEVEL` | `INFO` | Runtime log level. |
-| `AGENT_MEMORY_MAX_CONTEXT` | `20` | Default context limit, from 1 to 50. |
-| `AGENT_MEMORY_TUNNEL_PORT` | Unset | Alternative local SSH tunnel port accepted in Host and Origin headers. |
-| `AGENT_MEMORY_POSTGRES_DSN` | Unset | Enables the PostgreSQL backend, which requires pgvector. |
-| `AGENT_MEMORY_MODEL_DIR` | Unset | Loads the local semantic model when using PostgreSQL. |
+| `MEMENTO_HOST` | `127.0.0.1` | Address to listen on. Use `0.0.0.0` inside the container. |
+| `MEMENTO_PORT` | `8000` | HTTP port. |
+| `MEMENTO_DB` | `./data/memory.db` | SQLite file on local storage. |
+| `MEMENTO_LOG_LEVEL` | `INFO` | Runtime log level. |
+| `MEMENTO_MAX_CONTEXT` | `20` | Default context limit, from 1 to 50. |
+| `MEMENTO_TUNNEL_PORT` | Unset | Alternative local SSH tunnel port accepted in Host and Origin headers. |
+| `MEMENTO_POSTGRES_DSN` | Unset | Enables the PostgreSQL backend, which requires pgvector. |
+| `MEMENTO_MODEL_DIR` | Unset | Loads the local semantic model when using PostgreSQL. |
 
 ## MCP tools
 
@@ -74,7 +74,7 @@ the endpoint can read and write every project. Keep the endpoint private.
 
 - [VM operations, backup, and restore](docs/operations.md)
 - [Codex integration and laptop → VM → laptop walkthrough](docs/integration.md)
-- [Example instructions for projects using Agent Memory](docs/consumer-agents.md)
+- [Example instructions for projects using Memento](docs/consumer-agents.md)
 - [PostgreSQL, migration, and semantic memory](docs/semantic.md)
 - [Architecture and contracts](docs/architecture.md)
 - [Progress and verification results](docs/progress.md)

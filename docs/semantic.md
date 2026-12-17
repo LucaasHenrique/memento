@@ -6,12 +6,12 @@ testing migration and restore on the VM are pending before Phase 7.
 
 The PostgreSQL backend requires pgvector even for text-only search. The local
 model is optional. To try the backend in a test environment, install the
-PostgreSQL extra, set `AGENT_MEMORY_POSTGRES_DSN` in the process environment,
+PostgreSQL extra, set `MEMENTO_POSTGRES_DSN` in the process environment,
 and run the server.
 
 ```sh
 uv sync --locked --extra postgres
-uv run --locked --extra postgres python -m agent_memory
+uv run --locked --extra postgres python -m memento
 ```
 
 Use a dedicated database with pgvector installed in the `public` schema and
@@ -26,7 +26,7 @@ Pause writes, create a [SQLite backup](operations.md), and import it into an
 empty PostgreSQL database.
 
 ```sh
-uv run --locked --extra postgres python -m agent_memory.migrate data/snapshot.db
+uv run --locked --extra postgres python -m memento.migrate data/snapshot.db
 ```
 
 Check the reported totals, latest checkpoints, record IDs, and project count
@@ -66,9 +66,9 @@ curl -fL "$base/onnx/model_int8.onnx?download=true" -o data/model/model_int8.onn
 SHA
 )
 uv sync --locked --extra postgres --extra semantic
-export AGENT_MEMORY_MODEL_DIR=./data/model
-uv run --locked --extra postgres --extra semantic python -m agent_memory.reindex springbank
-uv run --locked --extra postgres --extra semantic python -m agent_memory
+export MEMENTO_MODEL_DIR=./data/model
+uv run --locked --extra postgres --extra semantic python -m memento.reindex springbank
+uv run --locked --extra postgres --extra semantic python -m memento
 ```
 
 In `search_memory`, `mode: "hybrid"` combines the positions of results in the
@@ -86,8 +86,8 @@ remain available for verification.
 
 Use a dedicated PostgreSQL test database. The benchmark creates a temporary
 schema, saves six documents, and measures top-1 and top-3 hits for six
-Portuguese queries. Point `AGENT_MEMORY_TEST_POSTGRES_DSN` at the test database
-and `AGENT_MEMORY_TEST_MODEL_DIR` at the verified model files.
+Portuguese queries. Point `MEMENTO_TEST_POSTGRES_DSN` at the test database
+and `MEMENTO_TEST_MODEL_DIR` at the verified model files.
 
 ```sh
 uv run --locked --extra postgres --extra semantic pytest -q -s tests/test_postgres.py -k benchmark

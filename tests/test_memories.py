@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from agent_memory.models import ContextInput, ListProjectsInput, SaveMemory, SearchInput
-from agent_memory.services.memory import CONTEXT_CHARACTER_BUDGET, MemoryService
+from memento.models import ContextInput, ListProjectsInput, SaveMemory, SearchInput
+from memento.services.memory import CONTEXT_CHARACTER_BUDGET, MemoryService
 
 
 def memory(project: str = "one", **overrides: str) -> SaveMemory:

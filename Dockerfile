@@ -19,4 +19,4 @@ COPY scripts/backup.py ./scripts/backup.py
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER 10001:10001
 EXPOSE 8000
-CMD ["python", "-m", "agent_memory"]
+CMD ["python", "-m", "memento"]

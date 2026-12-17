@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from agent_memory.database import Connection, RequestConflict, Row, StorageError
+from memento.database import Connection, RequestConflict, Row, StorageError
 
 
 def timestamp() -> str:

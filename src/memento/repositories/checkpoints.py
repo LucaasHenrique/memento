@@ -1,7 +1,7 @@
 import json
 
-from agent_memory.database import Connection, Database, Row
-from agent_memory.repositories.projects import ensure_project, timestamp, verify_retry
+from memento.database import Connection, Database, Row
+from memento.repositories.projects import ensure_project, timestamp, verify_retry
 
 ARRAY_FIELDS = ("completed", "pending", "blockers", "modified_files", "next_steps")
 

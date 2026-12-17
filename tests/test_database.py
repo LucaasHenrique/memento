@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from agent_memory.config import ConfigurationError, Settings
-from agent_memory.database import Database, RequestConflict, StorageError
-from agent_memory.repositories.memories import MemoryRepository
+from memento.config import ConfigurationError, Settings
+from memento.database import Database, RequestConflict, StorageError
+from memento.repositories.memories import MemoryRepository
 
 
 def test_initialize_and_reopen(tmp_path: Path) -> None:
@@ -74,12 +74,12 @@ def test_concurrent_writes_and_idempotency(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "env",
     [
-        {"AGENT_MEMORY_PORT": "65536"},
-        {"AGENT_MEMORY_PORT": "x"},
-        {"AGENT_MEMORY_DB": ":memory:"},
-        {"AGENT_MEMORY_HOST": "example.com"},
-        {"AGENT_MEMORY_LOG_LEVEL": "INVALID"},
-        {"AGENT_MEMORY_MAX_CONTEXT": "51"},
+        {"MEMENTO_PORT": "65536"},
+        {"MEMENTO_PORT": "x"},
+        {"MEMENTO_DB": ":memory:"},
+        {"MEMENTO_HOST": "example.com"},
+        {"MEMENTO_LOG_LEVEL": "INVALID"},
+        {"MEMENTO_MAX_CONTEXT": "51"},
     ],
 )
 def test_invalid_configuration(env: dict[str, str]) -> None:
@@ -89,6 +89,6 @@ def test_invalid_configuration(env: dict[str, str]) -> None:
 
 def test_settings_defaults_and_overrides() -> None:
     assert Settings.from_env({}) == Settings()
-    assert Settings.from_env({"AGENT_MEMORY_PORT": "9000", "AGENT_MEMORY_LOG_LEVEL": "debug"}) == (
+    assert Settings.from_env({"MEMENTO_PORT": "9000", "MEMENTO_LOG_LEVEL": "debug"}) == (
         Settings(port=9000, log_level="DEBUG")
     )

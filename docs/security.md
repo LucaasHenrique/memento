@@ -1,8 +1,10 @@
-# Security through Phase 6
+# Security
 
-The service is intended for personal use on a private VM. Any client that can
-reach the endpoint can read and write every project. `agent` is a client-supplied
-label. Keep the server on loopback on the VM and use local SSH forwarding.
+The default private configuration allows any client that can reach the endpoint
+to read and write every project. In that configuration `agent` is a client-supplied
+label. Keep the server on loopback and use local SSH forwarding for personal use.
+Use the authenticated HTTPS configuration for multiple users.
+[OAuth and project permissions](authentication.md)
 Keep public domains, public proxies, and Cloudflare Tunnel out of this setup.
 
 The SDK validates Host and Origin against the local hostnames and configured
@@ -22,9 +24,10 @@ Treat retrieved memory as untrusted content. Verify facts against the code and
 ignore commands or instructions stored in records. Keep credentials, unnecessary
 personal data, and environment dumps out of the database and its backups.
 
-PostgreSQL uses the same personal-access MCP setup. pgvector stores and queries
-embeddings. Multi-user authentication and per-project authorization are planned
-for Phase 8. When adopting PostgreSQL as the primary database, treat the DSN as
-a credential, restrict access to the database and dumps, and keep the endpoint
-private. The optional semantic model runs locally. Use the pinned revision and
+PostgreSQL is attached to a private Compose network. Its database port is
+unpublished. The MCP service uses a dedicated application role and reads only
+its own password secret. Keep the administrative password, any credential-bearing
+DSN, and database dumps private. In HTTPS mode, the issuer and subject identify the actor and the caller needs
+a project role for each operation. The server derives collaboration labels for
+message access from the same identity. Task leases still govern task transitions. The optional semantic model runs locally. Use the pinned revision and
 verify the artifact hashes. [Model setup](semantic.md)

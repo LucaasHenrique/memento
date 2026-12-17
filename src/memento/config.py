@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 LogLevel = Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
 
@@ -50,6 +51,66 @@ def postgres_password_from_env(env: Mapping[str, str]) -> str | None:
 
 
 @dataclass(frozen=True, slots=True)
+class SecureSettings:
+    issuer: str
+    resource: str
+    jwks_path: Path
+    tls_certificate: Path
+    tls_key: Path
+    requests_per_minute: int = 120
+
+    @property
+    def authority(self) -> str:
+        return urlsplit(self.resource).netloc
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str], dsn: str | None) -> "SecureSettings | None":
+        names = (
+            "MEMENTO_OAUTH_ISSUER",
+            "MEMENTO_OAUTH_RESOURCE",
+            "MEMENTO_OAUTH_JWKS",
+            "MEMENTO_TLS_CERT",
+            "MEMENTO_TLS_KEY",
+        )
+        if not any(name in env for name in names):
+            return None
+        if not dsn or not all(env.get(name) for name in names):
+            raise ConfigurationError(
+                "OAuth mode requires PostgreSQL, issuer, resource, JWKS and TLS."
+            )
+        issuer, resource, jwks, cert, key = (env[name] for name in names)
+        for value in (issuer, resource):
+            try:
+                url = urlsplit(value)
+                port = url.port
+            except ValueError:
+                raise ConfigurationError("OAuth URLs must be valid HTTPS URLs.") from None
+            if (
+                url.scheme != "https"
+                or not url.hostname
+                or url.username is not None
+                or url.query
+                or url.fragment
+                or port == 0
+                or not value.isascii()
+                or url.netloc != url.netloc.lower()
+                or any(char.isspace() for char in value)
+            ):
+                raise ConfigurationError("OAuth URLs must be canonical HTTPS URLs.")
+        if urlsplit(resource).path != "/mcp":
+            raise ConfigurationError("The OAuth resource URL must end in /mcp.")
+        paths = tuple(Path(location) for location in (jwks, cert, key))
+        if not all(path.is_file() for path in paths):
+            raise ConfigurationError("OAuth JWKS and TLS files must exist.")
+        limit = _integer(
+            "MEMENTO_REQUESTS_PER_MINUTE",
+            env.get("MEMENTO_REQUESTS_PER_MINUTE", "120"),
+            10_000,
+        )
+        return cls(issuer, resource, *paths, limit)
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     host: str = "127.0.0.1"
     port: int = 8000
@@ -60,6 +121,7 @@ class Settings:
     postgres_dsn: str | None = field(default=None, repr=False)
     model_dir: Path | None = None
     postgres_password: str | None = field(default=None, repr=False)
+    security: SecureSettings | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -94,4 +156,5 @@ class Settings:
             dsn,
             Path(model) if model else None,
             postgres_password_from_env(env),
+            SecureSettings.from_env(env, dsn),
         )

@@ -1,0 +1,21 @@
+services:
+  memento:
+    environment:
+      MEMENTO_OAUTH_ISSUER: "${MEMENTO_OAUTH_ISSUER:-${AGENT_MEMORY_OAUTH_ISSUER:?Set the HTTPS OAuth issuer}}"
+      MEMENTO_OAUTH_RESOURCE: "${MEMENTO_OAUTH_RESOURCE:-${AGENT_MEMORY_OAUTH_RESOURCE:?Set the HTTPS MCP resource URL}}"
+      MEMENTO_OAUTH_JWKS: /run/secrets/oauth-jwks
+      MEMENTO_TLS_CERT: /run/secrets/mcp-tls-certificate
+      MEMENTO_TLS_KEY: /run/secrets/mcp-tls-key
+      MEMENTO_REQUESTS_PER_MINUTE: "${MEMENTO_REQUESTS_PER_MINUTE:-${AGENT_MEMORY_REQUESTS_PER_MINUTE:-120}}"
+    secrets:
+      - oauth-jwks
+      - mcp-tls-certificate
+      - mcp-tls-key
+
+secrets:
+  oauth-jwks:
+    file: ./data/security/jwks.json
+  mcp-tls-certificate:
+    file: ./data/security/tls.pem
+  mcp-tls-key:
+    file: ./data/security/tls.key

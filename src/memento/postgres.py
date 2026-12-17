@@ -4,6 +4,7 @@ from typing import Any
 
 from memento.collaboration_schema import COLLABORATION_MIGRATION
 from memento.database import MIGRATION_1, Cursor, Database, StorageError
+from memento.security_schema import SECURITY_MIGRATION
 
 VECTOR_SCHEMA = """
 CREATE TABLE memory_embeddings (
@@ -25,6 +26,7 @@ POSTGRES_MIGRATIONS = (
     )
     + (VECTOR_SCHEMA,),
     COLLABORATION_MIGRATION,
+    SECURITY_MIGRATION,
 )
 
 

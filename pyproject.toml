@@ -8,6 +8,8 @@ license = "MIT"
 dependencies = [
     "mcp>=2,<3",
     "pydantic>=2,<3",
+    "pyjwt[crypto]>=2.10,<3",
+    "starlette>=0.47,<2",
     "uvicorn>=0.58,<1",
 ]
 

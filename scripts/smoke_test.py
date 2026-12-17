@@ -54,10 +54,12 @@ def local_server(
     log_file: Path | None = None,
     host: str = "127.0.0.1",
     environment: Mapping[str, str] | None = None,
+    port: int | None = None,
 ) -> Iterator[str]:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
+    if port is None:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
 
     allowed_environment = ("PATH", "SYSTEMROOT", "LANG", "LC_ALL")
     env = {key: os.environ[key] for key in allowed_environment if key in os.environ}
@@ -87,7 +89,8 @@ def local_server(
                         time.sleep(0.05)
                 else:
                     raise RuntimeError("O servidor MCP de teste não abriu a porta.")
-                yield f"http://127.0.0.1:{port}/mcp"
+                scheme = "https" if "MEMENTO_TLS_CERT" in env else "http"
+                yield f"{scheme}://127.0.0.1:{port}/mcp"
             finally:
                 process.terminate()
                 try:

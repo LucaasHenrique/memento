@@ -4,9 +4,12 @@ import uvicorn
 
 from memento.config import ConfigurationError, Settings
 from memento.database import Database, StorageError
+from memento.http_guard import SecureHttpGuard
+from memento.identity import LocalJwksVerifier
 from memento.postgres import PostgresDatabase
 from memento.semantic import LocalEmbedder, SemanticIndex
 from memento.server import MAX_REQUEST_BYTES, build_server, transport_security
+from memento.services.access import AccessService
 from memento.services.memory import MemoryService
 
 
@@ -18,6 +21,7 @@ def main() -> int:
             if settings.postgres_dsn
             else Database(settings.db_path)
         )
+        verifier = LocalJwksVerifier(settings.security) if settings.security else None
         database.initialize()
     except (ConfigurationError, StorageError) as exc:
         logging.error("%s", exc)
@@ -26,8 +30,13 @@ def main() -> int:
     semantic = (
         SemanticIndex(database, LocalEmbedder(settings.model_dir)) if settings.model_dir else None
     )
+    access = None
+    if verifier is not None:
+        assert isinstance(database, PostgresDatabase)
+        access = AccessService(database)
     server = build_server(
-        MemoryService(database, default_context=settings.max_context, semantic=semantic)
+        MemoryService(database, default_context=settings.max_context, semantic=semantic),
+        access=access,
     )
     app = server.streamable_http_app(
         streamable_http_path="/mcp",
@@ -36,15 +45,27 @@ def main() -> int:
         host=settings.host,
         transport_security=transport_security(settings),
         max_request_body_size=MAX_REQUEST_BYTES,
+        auth=verifier.auth_settings() if verifier else None,
+        token_verifier=verifier,
     )
     # O SDK inclui Host e Origin rejeitados nas mensagens de diagnóstico.
     logging.getLogger("mcp.server.transport_security").setLevel(logging.ERROR)
+    http = (
+        SecureHttpGuard(app, settings.security, max_body_bytes=MAX_REQUEST_BYTES)
+        if settings.security
+        else app
+    )
     uvicorn.run(
-        app,
+        http,
         host=settings.host,
         port=settings.port,
         log_level=settings.log_level.lower(),
         access_log=False,
+        proxy_headers=False,
+        limit_concurrency=64 if settings.security else None,
+        timeout_keep_alive=5,
+        ssl_certfile=str(settings.security.tls_certificate) if settings.security else None,
+        ssl_keyfile=str(settings.security.tls_key) if settings.security else None,
     )
     return 0
 

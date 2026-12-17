@@ -16,7 +16,7 @@ def main() -> None:
     if settings.postgres_dsn is None or settings.model_dir is None:
         parser.error("Configure o PostgreSQL e o modelo local antes de indexar.")
     project = ProjectInput(project=args.project).project
-    database = PostgresDatabase(settings.postgres_dsn)
+    database = PostgresDatabase(settings.postgres_dsn, password=settings.postgres_password)
     database.initialize()
     indexed, failed = SemanticIndex(database, LocalEmbedder(settings.model_dir)).reindex(project)
     print(f"Indexados: {indexed}. Falhas: {failed}.")

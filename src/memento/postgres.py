@@ -40,8 +40,9 @@ class PostgresConnection:
 class PostgresDatabase(Database):
     supports_vectors = True
 
-    def __init__(self, dsn: str) -> None:
+    def __init__(self, dsn: str, *, password: str | None = None) -> None:
         self._dsn = dsn
+        self._password = password
 
     @contextmanager
     def connection(
@@ -53,7 +54,9 @@ class PostgresDatabase(Database):
         except ImportError:
             raise StorageError("Instale o extra postgres para usar PostgreSQL.") from None
         try:
-            with psycopg.connect(self._dsn, connect_timeout=5, row_factory=dict_row) as raw:
+            with psycopg.connect(
+                self._dsn, password=self._password, connect_timeout=5, row_factory=dict_row
+            ) as raw:
                 connection = PostgresConnection(raw)
                 if snapshot:
                     connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")

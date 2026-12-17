@@ -1,0 +1,16 @@
+services:
+  memento:
+    build: .
+    restart: unless-stopped
+    environment:
+      MEMENTO_HOST: "0.0.0.0"
+      MEMENTO_PORT: "8000"
+      MEMENTO_DB: "/data/memory.db"
+      MEMENTO_TUNNEL_PORT: "${MEMENTO_TUNNEL_PORT:-${AGENT_MEMORY_TUNNEL_PORT:-8000}}"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - agent-memory-data:/data
+
+volumes:
+  agent-memory-data:

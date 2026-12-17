@@ -14,7 +14,7 @@ def main() -> int:
     try:
         settings = Settings.from_env()
         database = (
-            PostgresDatabase(settings.postgres_dsn)
+            PostgresDatabase(settings.postgres_dsn, password=settings.postgres_password)
             if settings.postgres_dsn
             else Database(settings.db_path)
         )

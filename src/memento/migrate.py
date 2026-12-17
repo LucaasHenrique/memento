@@ -2,10 +2,15 @@
 
 import argparse
 import os
+import shutil
 import sqlite3
-from contextlib import closing
+import sys
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
+from memento.config import ConfigurationError, memento_environment, postgres_password_from_env
 from memento.database import StorageError
 from memento.postgres import PostgresDatabase
 
@@ -48,19 +53,35 @@ def import_sqlite(source: Path, target: PostgresDatabase) -> dict[str, int]:
     return counts
 
 
+@contextmanager
+def snapshot_path(source: str) -> Iterator[Path]:
+    if source != "-":
+        yield Path(source)
+        return
+    with TemporaryDirectory(prefix="memento-import-") as directory:
+        snapshot = Path(directory) / "snapshot.db"
+        with snapshot.open("wb") as destination:
+            shutil.copyfileobj(sys.stdin.buffer, destination)
+        yield snapshot
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("sqlite", type=Path)
+    parser.add_argument("sqlite", help="SQLite snapshot path, or - to read standard input.")
     args = parser.parse_args()
-    dsn = os.environ.get("MEMENTO_POSTGRES_DSN")
+    env = memento_environment(os.environ)
+    dsn = env.get("MEMENTO_POSTGRES_DSN")
     if not dsn:
         parser.error("Defina MEMENTO_POSTGRES_DSN para o destino.")
-    target = PostgresDatabase(dsn)
     try:
-        target.initialize()
-        counts = import_sqlite(args.sqlite, target)
-    except StorageError as exc:
+        target = PostgresDatabase(dsn, password=postgres_password_from_env(env))
+        with snapshot_path(args.sqlite) as source:
+            target.initialize()
+            counts = import_sqlite(source, target)
+    except (ConfigurationError, StorageError) as exc:
         parser.exit(1, f"{exc}\n")
+    except OSError:
+        parser.exit(1, "Could not read or stage the SQLite snapshot.\n")
     print(counts)
 
 

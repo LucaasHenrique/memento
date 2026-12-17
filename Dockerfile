@@ -7,7 +7,9 @@ ENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
-RUN uv sync --locked --no-dev --no-editable
+ARG MEMENTO_SEMANTIC=0
+RUN if [ "$MEMENTO_SEMANTIC" = 1 ]; then set -- --extra semantic; else set --; fi \
+    && uv sync --locked --no-dev --no-editable --extra postgres "$@"
 
 FROM base
 RUN groupadd --gid 10001 app \
@@ -19,4 +21,6 @@ COPY scripts/backup.py ./scripts/backup.py
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER 10001:10001
 EXPOSE 8000
+HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=5 \
+    CMD ["python", "-c", "import os, socket; from memento.config import memento_environment; env = memento_environment(os.environ); host = env.get('MEMENTO_HOST', '127.0.0.1'); port = int(env.get('MEMENTO_PORT', '8000')); socket.create_connection(('127.0.0.1' if host == '0.0.0.0' else host, port), timeout=2).close()"]
 CMD ["python", "-m", "memento"]

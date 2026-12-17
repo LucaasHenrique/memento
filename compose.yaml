@@ -2,15 +2,59 @@ services:
   memento:
     build: .
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
       MEMENTO_HOST: "0.0.0.0"
       MEMENTO_PORT: "8000"
-      MEMENTO_DB: "/data/memory.db"
-      MEMENTO_TUNNEL_PORT: "${MEMENTO_TUNNEL_PORT:-8000}"
+      MEMENTO_POSTGRES_DSN: "${MEMENTO_POSTGRES_DSN:-${AGENT_MEMORY_POSTGRES_DSN:-host=postgres dbname=agent_memory user=agent_memory}}"
+      MEMENTO_POSTGRES_PASSWORD_FILE: /run/secrets/postgres-app
+      MEMENTO_TUNNEL_PORT: "${MEMENTO_TUNNEL_PORT:-${AGENT_MEMORY_TUNNEL_PORT:-8000}}"
+    secrets:
+      - postgres-app
     ports:
       - "127.0.0.1:8000:8000"
+    networks:
+      - default
+      - database
+
+  postgres:
+    image: pgvector/pgvector:0.8.2-pg17-bookworm@sha256:feb68f4f15446397d8cac7f4fe48fe4586de83160d1fc48b46283312d1a33966
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: agent_memory
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-admin
+      MEMENTO_POSTGRES_PASSWORD_FILE: /run/secrets/postgres-app
+    secrets:
+      - postgres-admin
+      - postgres-app
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d agent_memory"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
     volumes:
-      - agent-memory-data:/data
+      - agent-memory-postgres:/var/lib/postgresql/data
+      - type: bind
+        source: ./docker/initdb/10-memento.sh
+        target: /docker-entrypoint-initdb.d/10-memento.sh
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - database
 
 volumes:
-  agent-memory-data:
+  agent-memory-postgres:
+
+networks:
+  database:
+    internal: true
+
+secrets:
+  postgres-admin:
+    file: ./data/secrets/postgres-admin
+  postgres-app:
+    file: ./data/secrets/postgres-app

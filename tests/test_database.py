@@ -92,3 +92,49 @@ def test_settings_defaults_and_overrides() -> None:
     assert Settings.from_env({"MEMENTO_PORT": "9000", "MEMENTO_LOG_LEVEL": "debug"}) == (
         Settings(port=9000, log_level="DEBUG")
     )
+
+
+def test_postgres_password_file(tmp_path: Path) -> None:
+    secret = tmp_path / "password"
+    secret.write_text("example password 'with spaces'\n")
+    settings = Settings.from_env(
+        {
+            "MEMENTO_POSTGRES_DSN": "host=localhost dbname=memento",
+            "MEMENTO_POSTGRES_PASSWORD_FILE": str(secret),
+        }
+    )
+    assert settings.postgres_password == "example password 'with spaces'"
+    assert settings.postgres_password not in repr(settings)
+
+
+@pytest.mark.parametrize("password", [None, "", "line-one\nline-two\n"])
+def test_invalid_postgres_password_file(tmp_path: Path, password: str | None) -> None:
+    secret = tmp_path / "password"
+    if password is not None:
+        secret.write_text(password)
+    with pytest.raises(ConfigurationError, match="PostgreSQL password file"):
+        Settings.from_env(
+            {
+                "MEMENTO_POSTGRES_DSN": "host=localhost dbname=memento",
+                "MEMENTO_POSTGRES_PASSWORD_FILE": str(secret),
+            }
+        )
+
+
+def test_postgres_password_file_requires_dsn() -> None:
+    with pytest.raises(ConfigurationError, match="requires a PostgreSQL DSN"):
+        Settings.from_env({"MEMENTO_POSTGRES_PASSWORD_FILE": "/secret/test"})
+
+
+def test_environment_after_rename() -> None:
+    settings = Settings.from_env(
+        {
+            "AGENT_MEMORY_PORT": "9000",
+            "MEMENTO_PORT": "9001",
+            "AGENT_MEMORY_MAX_CONTEXT": "17",
+            "AGENT_MEMORY_POSTGRES_DSN": "host=postgres dbname=agent_memory",
+        }
+    )
+    assert settings.port == 9001
+    assert settings.max_context == 17
+    assert settings.postgres_dsn == "host=postgres dbname=agent_memory"

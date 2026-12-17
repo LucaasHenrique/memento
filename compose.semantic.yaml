@@ -1,0 +1,20 @@
+services:
+  memento:
+    build:
+      args:
+        MEMENTO_SEMANTIC: "1"
+    environment:
+      MEMENTO_MODEL_DIR: /model
+    volumes:
+      - type: bind
+        source: ./data/model/tokenizer.json
+        target: /model/tokenizer.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./data/model/model_int8.onnx
+        target: /model/model_int8.onnx
+        read_only: true
+        bind:
+          create_host_path: false

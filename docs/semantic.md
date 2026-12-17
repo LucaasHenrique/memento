@@ -1,13 +1,13 @@
 # PostgreSQL and semantic memory
 
-Phase 6 implemented and tested the PostgreSQL backend and SQLite importer locally.
-SQLite remains the default. Adopting PostgreSQL as the primary database and
-testing migration and restore on the VM are pending before Phase 7.
+The default Compose deployment uses PostgreSQL. The backend and SQLite importer
+have been verified locally. Deployment and restore on the VM remain pending.
+[Compose setup and migration](operations.md)
 
 The PostgreSQL backend requires pgvector even for text-only search. The local
-model is optional. To try the backend in a test environment, install the
-PostgreSQL extra, set `MEMENTO_POSTGRES_DSN` in the process environment,
-and run the server.
+model is optional. For a native installation, install the PostgreSQL extra,
+set `MEMENTO_POSTGRES_DSN` in the process environment, and run the server.
+Use `MEMENTO_POSTGRES_PASSWORD_FILE` to supply the password from a file.
 
 ```sh
 uv sync --locked --extra postgres
@@ -20,7 +20,7 @@ An administrator can install the extension in advance with
 `CREATE EXTENSION vector WITH SCHEMA public`. Use a local connection or verified
 TLS for a remote database. [pgvector](https://github.com/pgvector/pgvector)
 
-## Import and return to SQLite
+## Native SQLite import and rollback
 
 Pause writes, create a [SQLite backup](operations.md), and import it into an
 empty PostgreSQL database.
@@ -34,7 +34,8 @@ before switching the service to the new database. The importer accepts MVP
 SQLite snapshots, preserves keys and relationships, and rolls back the entire
 import on error. Keep the original SQLite database. To switch back, stop the
 application server that uses PostgreSQL, unset the DSN, and restart it with the
-original SQLite file. Reconcile any writes made to PostgreSQL after the switch
+original SQLite file. Unset `MEMENTO_POSTGRES_PASSWORD_FILE` as well if
+you configured it. Reconcile any writes made to PostgreSQL after the switch
 before returning to SQLite. Once you've verified the data, repeat the
 [laptop → VM → laptop walkthrough](integration.md) with Codex.
 
@@ -69,6 +70,17 @@ uv sync --locked --extra postgres --extra semantic
 export MEMENTO_MODEL_DIR=./data/model
 uv run --locked --extra postgres --extra semantic python -m memento.reindex springbank
 uv run --locked --extra postgres --extra semantic python -m memento
+```
+
+To enable the same model in Compose, download and verify both weights under
+`data/model`, then include the override file. Compose mounts the two model files read-only.
+The source files must be readable by the container user. The parent directory
+can remain private. The build installs the semantic dependencies.
+
+```sh
+docker compose -f compose.yaml -f compose.semantic.yaml up -d --build
+docker compose -f compose.yaml -f compose.semantic.yaml exec -T memento \
+    python -m memento.reindex springbank
 ```
 
 In `search_memory`, `mode: "hybrid"` combines the positions of results in the

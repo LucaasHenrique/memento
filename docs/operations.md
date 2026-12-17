@@ -1,47 +1,110 @@
 # VM operations
 
-## Private deployment with Compose
+## Private PostgreSQL deployment
 
-The current Compose setup runs SQLite on a local data volume. Local PostgreSQL
-tests ran the server directly. Adopting PostgreSQL as the primary database and
-verifying operations on the VM are pending before Phase 7.
-[PostgreSQL setup and migration](semantic.md)
+Compose runs PostgreSQL with pgvector on an internal network, stores its data in
+the `agent-memory-postgres` volume, and serves MCP on `127.0.0.1:8000`.
+Use Docker Engine 28 or newer. From the project directory, create the two
+password files once, using OpenSSL. Keep their parent directory private.
+The local Compose bind mounts preserve file permissions, so both container
+users need read access to their assigned files.
 
-On the VM, install Docker Engine 28 or newer and Docker Compose. Run these
-commands from the project directory.
+```sh
+install -d -m 0700 data/secrets
+(
+    umask 077
+    set -eC
+    openssl rand -hex 32 > data/secrets/postgres-admin
+    openssl rand -hex 32 > data/secrets/postgres-app
+)
+chmod 0444 data/secrets/postgres-admin data/secrets/postgres-app
+```
+
+Retain these files when reusing the database volume. PostgreSQL initializes
+the roles and their passwords only on the first startup of a new volume.
+[Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/)
+
+For multi-user access, use the [authenticated HTTPS overlay](authentication.md).
+The commands on this page use the private baseline configuration.
+
+For a fresh deployment, start the stack and check the MCP port.
 
 ```sh
 docker compose config
-docker compose up -d --build
-docker compose logs -f memento
-```
-
-Check the user, data directory permissions, published port, and restart.
-
-```sh
-docker compose exec -T memento id
-docker compose exec -T memento sh -c 'test -w /data'
+docker compose up -d --build --wait
 docker compose port memento 8000
-docker compose restart memento
+docker compose exec -T memento id
 ```
 
-Expect UID 10001 and address `127.0.0.1:8000`. Compose mounts the named volume
-`agent-memory-data` at `/data`. Keep the volume when updating the image.
-Existing volumes must be writable by UID and GID 10001.
-
-Use a test volume to verify that data survives container replacement. Run the
-smoke test on the host and note the slug it prints. Recreate the container and
-read the data back using the same slug.
+Expect loopback and UID 10001. Compose waits for the application's health check
+and the PostgreSQL health check. Run the smoke test from the VM, note the slug,
+recreate the application container, and verify that the checkpoint persists.
+Repeat the read after a PostgreSQL restart.
 
 ```sh
 uv run --locked python scripts/smoke_test.py --url http://127.0.0.1:8000/mcp
-docker compose up -d --force-recreate memento
+docker compose up -d --force-recreate --wait memento
+docker compose restart postgres
+docker compose up -d --wait memento
 uv run --locked python scripts/smoke_test.py --url http://127.0.0.1:8000/mcp --verify-project SMOKE_SLUG
 ```
 
-From the laptop, close the SSH tunnel and verify that a direct connection to
-port 8000 on the VM's IP address fails. Use a separate Compose project name and
-an alternative loopback port if another instance already uses port 8000.
+With the SSH tunnel closed, verify that the laptop cannot reach port 8000
+directly on the VM's network address. PostgreSQL has no host port mapping.
+
+## Upgrade an existing Agent Memory deployment
+
+Use the same Compose project name as the existing deployment. When moving to
+a checkout with a different directory name, set `COMPOSE_PROJECT_NAME` to the
+original project name before running Compose. Stop the old containers while
+retaining their named volumes, then start the renamed service.
+
+```sh
+docker compose down --remove-orphans
+docker compose up -d --build --wait
+```
+
+Use the same Compose files you already use for SQLite or authenticated HTTPS.
+The MCP URL and project slugs stay the same. Memento retains the PostgreSQL
+database, role, schema, and Compose volume names so it can open existing data.
+Environment settings use the `MEMENTO_` prefix. Values under the former
+`AGENT_MEMORY_` prefix remain valid when the corresponding new setting is absent.
+
+## Migrate an existing Compose SQLite volume
+
+Use the same Compose project name used by the SQLite deployment. Stop its
+application before taking the snapshot and leave it stopped while migrating.
+The legacy file still mounts `agent-memory-data` at `/data`.
+
+```sh
+docker compose -f compose.sqlite.yaml stop memento
+docker compose -f compose.sqlite.yaml run --rm --no-deps --build -T memento \
+    python /app/scripts/backup.py /data/memory.db /data/before-postgres.db
+(
+    umask 077
+    set -C
+    docker compose -f compose.sqlite.yaml run --rm --no-deps -T memento \
+        cat /data/before-postgres.db > ./sqlite-cutover.db
+)
+```
+
+Create the password files as above and start only PostgreSQL. Import into the
+empty database before starting the application. The import prints record
+counts and preserves IDs and relationships.
+
+```sh
+docker compose up -d --wait postgres
+docker compose run --rm --no-deps --build -T memento \
+    python -m memento.migrate - < ./sqlite-cutover.db
+docker compose up -d --wait memento
+```
+
+Compare the counts, record IDs, and latest checkpoints with the snapshot.
+Keep the SQLite volume and snapshot until the PostgreSQL data and backup are
+verified. To roll back before any new writes, stop the PostgreSQL-backed
+application with `docker compose stop memento` and start the legacy
+stack with `docker compose -f compose.sqlite.yaml up -d --build`. Reconcile
+later PostgreSQL writes before switching back to SQLite.
 
 ## SQLite backup and restore
 
@@ -74,12 +137,17 @@ following in a POSIX shell from the project root.
 )
 ```
 
-To create a backup under Compose and export it to the VM host, choose unused
+To back up a legacy SQLite container and export the copy to the VM, choose unused
 filenames inside and outside the volume.
 
 ```sh
-docker compose exec -T memento python /app/scripts/backup.py /data/memory.db /data/snapshot.db
-(umask 077; set -C; docker compose exec -T memento cat /data/snapshot.db > ./snapshot.db)
+docker compose -f compose.sqlite.yaml exec -T memento \
+    python /app/scripts/backup.py /data/memory.db /data/snapshot.db
+(
+    umask 077
+    set -C
+    docker compose -f compose.sqlite.yaml exec -T memento cat /data/snapshot.db > ./snapshot.db
+)
 ```
 
 To restore under Compose, stop the service until you have confirmed the
@@ -87,8 +155,8 @@ replacement. The restore validates a staged copy and moves the old database
 and its sidecar files into a private directory on the volume.
 
 ```sh
-docker compose stop memento
-docker compose run --rm --no-deps -T memento sh -ceu '
+docker compose -f compose.sqlite.yaml stop memento
+docker compose -f compose.sqlite.yaml run --rm --no-deps -T memento sh -ceu '
     umask 077
     old_dir=$(mktemp -d /data/before-restore.XXXXXX)
     cat > "$old_dir/input.db"
@@ -100,14 +168,38 @@ docker compose run --rm --no-deps -T memento sh -ceu '
 ' < ./snapshot.db
 ```
 
-After replacement, start the local process or run `docker compose start memento`.
+After replacement, start the local process or run `docker compose -f compose.sqlite.yaml start memento`.
 Check the expected context before writing new data. If replacement fails, keep
 the service stopped and check `/data` and the `before-restore.*` directory for
 the original files.
 
 ## PostgreSQL backup and restore
 
-Use `pg_dump` to make a PostgreSQL backup and test `pg_restore` in a separate
-database before switching the VM to PostgreSQL. Keep the original SQLite
-snapshot until you've verified counts, IDs, and checkpoints in PostgreSQL.
-[Migration and rollback](semantic.md)
+On the VM, use a new snapshot filename and export the database from the
+PostgreSQL container. The backup contains application records and embeddings.
+
+```sh
+(
+    umask 077
+    set -C
+    docker compose exec -T postgres pg_dump -U postgres -Fc agent_memory > ./postgres-snapshot.dump
+)
+```
+
+Restore into a separate empty database on the same instance. This keeps the
+application role available to own the restored schema. Configure its schema
+search path for the restored database.
+
+```sh
+docker compose exec -T postgres createdb -U postgres --template=template0 agent_memory_restore
+docker compose exec -T postgres pg_restore -U postgres --exit-on-error --single-transaction \
+    -d agent_memory_restore < ./postgres-snapshot.dump
+docker compose exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+    -c 'ALTER ROLE agent_memory IN DATABASE agent_memory_restore SET search_path TO agent_memory, public'
+```
+
+Compare the rows and checkpoint IDs against the original. When ready to switch,
+stop writes to the live service and account for records added after the dump.
+Keep the original database and set `MEMENTO_POSTGRES_DSN` in the Compose
+`.env` file to `"host=postgres dbname=agent_memory_restore user=agent_memory"`.
+Then run `docker compose up -d memento` and verify access over MCP.

@@ -5,8 +5,8 @@ flowchart LR
   Notebook["Laptop agent"] -->|"MCP over SSH"| MCP["MCP server on the VM"]
   VM["VM agent"] -->|"MCP over loopback"| MCP
   MCP --> Services["Memory services"]
-  Services --> SQLite[("SQLite on a volume")]
-  Services -.-> Postgres[("PostgreSQL with pgvector")]
+  Services --> Postgres[("PostgreSQL with pgvector")]
+  Services -.-> SQLite[("SQLite for local or legacy use")]
   Notebook --> Git["Git repository"]
   VM --> Git
 ```
@@ -17,7 +17,7 @@ return controlled error messages. It runs stateless Streamable HTTP with JSON
 responses. Clients can use `structuredContent` or the JSON text block.
 [MCP Python SDK](https://py.sdk.modelcontextprotocol.io/)
 
-The services accept Pydantic models. SQLite is the default backend and uses
+The services accept Pydantic models. The native SQLite setup uses
 short-lived connections. The initial migration sets `PRAGMA user_version = 1`.
 Startup enables WAL, and every connection enforces foreign keys with a
 five-second busy timeout. The first write creates the project and its first
@@ -71,10 +71,28 @@ List fields are required and may be empty.
 ## PostgreSQL backend
 
 The same services use parameterized SQL with Psycopg when a DSN is configured.
-Startup requires pgvector in the `public` schema. The local model is optional
-and text search works without it. Adopting PostgreSQL as the primary database
-is pending before Phase 7. The importer preserves IDs and relationships from
+PostgreSQL is the default backend in Compose. The database startup script installs
+pgvector in the `public` schema and creates an application role with its own
+schema. The local model is optional. The importer preserves IDs and relationships from
 MVP SQLite snapshots. The embedding table references memories and records the
 model, revision, and number of dimensions. Vector search uses embeddings from
 the active revision and filters by slug and category before calculating
 distances. [Setup, restore, and evaluation](semantic.md)
+
+## Distributed coordination
+
+PostgreSQL stores registered agents, tasks, and task events by project.
+A row lock serializes writes within each project's coordination workflow.
+Changes, events, and idempotent responses commit together. Each active lease has
+a unique ID and a deadline calculated from the database clock. The SQLite
+backend continues to serve the memory and checkpoint tools.
+[Coordination contracts and lifecycle](collaboration.md)
+
+## Authenticated transport
+
+The optional HTTPS entry point uses the MCP SDK OAuth resource server and
+validates JWT access tokens against a local copy of the issuer's public keys.
+Project authorization and audit decisions are stored in PostgreSQL. The tool
+dispatcher derives author labels from authenticated identities. The HTTP layer
+bounds request size, connection concurrency, request rate, and body read time.
+[Authenticated deployment and administration](authentication.md)

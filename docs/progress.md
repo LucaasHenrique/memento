@@ -8,7 +8,7 @@ and the legacy Compose file still serve memory and checkpoint workflows. The
 authenticated HTTPS overlay adds OAuth, project permissions, and a browser
 [management dashboard](dashboard.md). Clients with SSH access can use the
 [one-command Codex launcher](integration.md#quick-connect-from-a-new-machine).
-An existing installation can [switch to Memento while keeping its data](operations.md#upgrade-an-existing-agent-memory-deployment).
+An existing installation can [switch to Memento while keeping its data](operations.md#upgrade-an-existing-memento-deployment).
 
 PostgreSQL deployment, restore, coordination, and HTTPS authorization passed
 in Docker on the Fedora host. The VM deployment, the live OAuth issuer, and the

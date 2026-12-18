@@ -52,7 +52,7 @@ uv run --locked python scripts/smoke_test.py --url http://127.0.0.1:8000/mcp --v
 With the SSH tunnel closed, verify that the laptop cannot reach port 8000
 directly on the VM's network address. PostgreSQL has no host port mapping.
 
-## Upgrade an existing Agent Memory deployment
+## Upgrade an existing Memento deployment
 
 Use the same Compose project name as the existing deployment. When moving to
 a checkout with a different directory name, set `COMPOSE_PROJECT_NAME` to the

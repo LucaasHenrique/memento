@@ -11,7 +11,7 @@ original machines.
 The default Compose deployment uses PostgreSQL with pgvector and publishes
 MCP only on `127.0.0.1:8000`. Set up the database passwords before starting
 the service. If you already have a SQLite volume, follow the migration
-procedure to keep its data. [VM setup and migration](docs/operations.md) · [Upgrade an existing installation](docs/operations.md#upgrade-an-existing-agent-memory-deployment)
+procedure to keep its data. [VM setup and migration](docs/operations.md) · [Upgrade an existing installation](docs/operations.md#upgrade-an-existing-memento-deployment)
 
 ## Run locally with SQLite
 

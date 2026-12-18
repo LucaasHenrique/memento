@@ -95,6 +95,7 @@ just the launcher. [Client quick start](docs/integration.md#quick-connect-from-a
 - [PostgreSQL, migration, and semantic memory](docs/semantic.md)
 - [Distributed task coordination and messaging](docs/collaboration.md)
 - [Authenticated HTTPS deployment](docs/authentication.md)
+- [Management dashboard](docs/dashboard.md)
 - [Architecture and contracts](docs/architecture.md)
 - [Progress and verification results](docs/progress.md)
 

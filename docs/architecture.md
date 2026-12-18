@@ -96,3 +96,12 @@ Project authorization and audit decisions are stored in PostgreSQL. The tool
 dispatcher derives author labels from authenticated identities. The HTTP layer
 bounds request size, connection concurrency, request rate, and body read time.
 [Authenticated deployment and administration](authentication.md)
+
+## Management interface
+
+The HTTPS entry point serves the browser dashboard at `/dashboard` and its HTTP
+API under `/dashboard/api/`. The API checks the bearer token and project role
+on each request. The browser uses same-origin requests and keeps credentials
+in page memory. Dashboard reads, coordination, and administrative writes use
+the server's PostgreSQL connection and existing project access service.
+[Dashboard setup and controls](dashboard.md)

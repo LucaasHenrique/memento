@@ -15,7 +15,8 @@
   Run `uv run --locked --extra postgres --extra semantic pytest -q` and
   record observed results in the [progress log](docs/progress.md).
 - Use the [OAuth and HTTPS deployment guide](docs/authentication.md) for multi-user
-  access. Use synthetic keys, credentials, and records in security tests.
+  access and the [dashboard guide](docs/dashboard.md) for browser access.
+  Use synthetic keys, credentials, and records in security tests.
 - Keep persistence, services, and transport separate. Keep the service private
   and follow the [security guidance](docs/security.md).
 - Use the [AGENTS.md example](docs/consumer-agents.md) to set up a project that

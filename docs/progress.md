@@ -2,18 +2,17 @@
 
 ## Current status
 
-Memento has completed work through Phase 8 and passed local verification.
+Memento has completed work through Phase 9 and passed local verification.
 The default Compose deployment uses PostgreSQL with pgvector. Native SQLite
 and the legacy Compose file still serve memory and checkpoint workflows. The
-authenticated HTTPS overlay adds OAuth and project permissions for multi-user
-access. Clients with SSH access can use the
+authenticated HTTPS overlay adds OAuth, project permissions, and a browser
+[management dashboard](dashboard.md). Clients with SSH access can use the
 [one-command Codex launcher](integration.md#quick-connect-from-a-new-machine).
 An existing installation can [switch to Memento while keeping its data](operations.md#upgrade-an-existing-agent-memory-deployment).
 
 PostgreSQL deployment, restore, coordination, and HTTPS authorization passed
 in Docker on the Fedora host. The VM deployment, the live OAuth issuer, and the
-laptop → VM → laptop Codex handoff remain pending. The management interface
-is the next planned phase (Phase 9).
+laptop → VM → laptop Codex handoff remain pending.
 
 ## Phase 1 — Setup and persistence
 
@@ -215,3 +214,24 @@ A Docker test started a service under the former name with the former
 environment variables, then started Memento under the same Compose project.
 PostgreSQL reopened the original volume, and MCP returned the same memory and
 checkpoint IDs under the new server name. Temporary resources were removed.
+
+## Phase 9 — Management interface
+
+Added a dashboard to the authenticated HTTPS deployment. It lists authorized
+projects and shows a timeline, memories, checkpoints, tasks, and recent agent
+heartbeats. The server applies project roles to every data request. Project
+admins can inspect metrics, export paginated JSON, and delete memories with
+explicit confirmation. The browser uses an issuer-provided token and keeps it
+in page memory. The dashboard uses the existing PostgreSQL schema.
+[Dashboard setup and controls](dashboard.md)
+
+Locked dependency sync, Ruff lint and formatting, and the SQLite smoke test
+passed. The default suite passed **53 tests** with **16 skipped**. With an
+isolated PostgreSQL container running pgvector 0.8.2 and the verified semantic
+model, **69 tests** passed. HTTPS tests used synthetic tokens and checked
+project isolation, permission checks, revocation, filtered and paginated reads,
+message visibility, recent and stale heartbeats, export, and confirmed deletion.
+Firefox 155 verified sign-in, reader and admin controls, a mobile-width layout,
+literal search, text rendering, agent presence, export, cancellation and
+confirmation of a deletion, and sign-out. The built wheel includes the dashboard
+assets.

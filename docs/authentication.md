@@ -22,6 +22,8 @@ to missing credentials with an OAuth challenge.
 
 If a client uses a pre-issued OAuth access token, provide it through its
 supported credential mechanism. Protect it like a password.
+For browser access with the same resource audience and project grants, see the
+[dashboard guide](dashboard.md).
 
 ## Run with TLS
 

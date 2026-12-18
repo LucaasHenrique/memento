@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from memento.models import Checkpoint, Contract, Memory, ProjectCursor, ProjectInput
 
@@ -27,6 +27,13 @@ class ExportPage(Contract):
 class DeleteInput(ProjectInput):
     memory_id: ProjectCursor
     confirm: Literal[True]
+
+    @field_validator("confirm", mode="before")
+    @classmethod
+    def require_confirmation(cls, value: object) -> Literal[True]:
+        if value is not True:
+            raise ValueError("Confirmation must be true.")
+        return True
 
 
 class DeleteResult(Contract):

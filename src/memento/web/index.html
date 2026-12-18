@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Memento</title>
+  <link rel="stylesheet" href="/dashboard/style.css">
+  <script src="/dashboard/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/dashboard">
+      <span class="brand-mark" aria-hidden="true"></span>
+      Memento
+    </a>
+    <div id="navigation" hidden>
+      <label class="field project-picker">
+        <span>Project</span>
+        <select id="projects" aria-label="Project"></select>
+      </label>
+      <button id="more-projects" class="quiet" type="button" hidden>More projects</button>
+      <nav id="views" aria-label="Workspace">
+        <button type="button" data-view="timeline" aria-current="page">Timeline</button>
+        <button type="button" data-view="memories">Memories</button>
+        <button type="button" data-view="checkpoints">Checkpoints</button>
+        <button type="button" data-view="tasks">Tasks</button>
+        <button type="button" data-view="agents">Agents</button>
+      </nav>
+    </div>
+  </aside>
+  <main>
+    <header class="masthead">
+      <div><p class="eyebrow">Workspace</p><h1 id="project-title">Memento dashboard</h1></div>
+      <button id="disconnect" class="quiet" type="button" hidden>Sign out</button>
+    </header>
+    <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+    <section id="connection" class="panel connection">
+      <h2>Connect to your hub</h2>
+      <p>Paste an OAuth access token issued for this Memento server.</p>
+      <form id="connect" method="post">
+        <label class="field" for="token"><span>Access token</span></label>
+        <input id="token" type="password" required autocomplete="off" spellcheck="false">
+        <button type="submit" class="primary">Connect</button>
+      </form>
+    </section>
+    <section id="workspace" hidden>
+      <dl id="metrics" class="metrics" aria-label="Project metrics" hidden></dl>
+      <div id="detail" class="panel" hidden>
+        <header class="panel-header">
+          <div><h2 id="view-title">Timeline</h2><p id="view-description"></p></div>
+          <div class="actions">
+            <button id="refresh" class="quiet" type="button">Refresh</button>
+            <button id="export" class="quiet" type="button" hidden>Export JSON</button>
+          </div>
+        </header>
+        <form id="filters" class="filters" hidden>
+          <label id="search-field" class="field" hidden>
+            <span>Search</span><input id="query" type="search" maxlength="200" placeholder="Search title or content">
+          </label>
+          <label class="field"><span id="filter-label">Type</span><select id="filter"></select></label>
+          <button class="quiet" type="submit">Apply</button>
+        </form>
+        <div id="records" class="records" aria-live="polite"></div>
+        <div class="pagination"><button id="more-records" class="quiet" type="button" hidden>Load more</button></div>
+      </div>
+    </section>
+  </main>
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <form id="delete-form" method="dialog">
+      <h2 id="delete-title">Delete memory</h2>
+      <p id="delete-message"></p>
+      <div class="actions">
+        <button value="cancel" class="quiet" autofocus>Cancel</button>
+        <button value="delete" class="danger">Delete memory</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

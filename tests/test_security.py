@@ -333,3 +333,194 @@ async def test_limit_https_requests_and_bodies(postgres_dsn: str, tmp_path: Path
             limited = await http.get(url)
             assert limited.status_code == 429
             assert limited.headers["retry-after"] == "60"
+
+
+async def test_dashboard_disabled_without_https(tmp_path: Path) -> None:
+    with local_server(tmp_path / "local.db") as url:
+        async with httpx2.AsyncClient() as http:
+            response = await http.get(url.replace("/mcp", "/dashboard"))
+            assert response.status_code == 404
+
+
+async def test_dashboard_permissions_and_records(
+    postgres: PostgresDatabase,
+    postgres_dsn: str,
+    tmp_path: Path,
+) -> None:
+    from memento.collaboration_models import AgentCommand, CreateTaskInput, SendMessageInput
+    from memento.models import SaveCheckpoint, SaveMemory
+    from memento.services.collaboration import CollaborationService
+    from memento.services.memory import MemoryService
+
+    access = AccessService(postgres)
+    collaboration = CollaborationService(postgres)
+    memory = MemoryService(postgres)
+    reader = Identity(ISSUER, "reader")
+    admin = Identity(ISSUER, "admin")
+    access.grant("alpha", reader, "reader")
+    access.grant("alpha", admin, "admin")
+    access.grant("beta", admin, "reader")
+    first = memory.save_memory(
+        SaveMemory(
+            project="alpha",
+            agent="seed",
+            category="note",
+            title="100% done",
+            content="literal % mark",
+        )
+    )
+    second = memory.save_memory(
+        SaveMemory(
+            project="alpha",
+            agent="seed",
+            category="decision",
+            title="Next step",
+            content="second",
+        )
+    )
+    foreign = memory.save_memory(
+        SaveMemory(
+            project="beta",
+            agent="other",
+            category="note",
+            title="Other project",
+            content="external",
+        )
+    )
+    checkpoint = memory.save_checkpoint(
+        SaveCheckpoint(
+            project="alpha",
+            agent="seed",
+            summary="Handoff",
+            completed=[],
+            pending=[],
+            blockers=[],
+            modified_files=[],
+            next_steps=["Verify logs"],
+            dirty_worktree=False,
+        )
+    )
+    for name in (admin.agent, reader.agent):
+        collaboration.register_agent(AgentCommand(project="alpha", agent=name, request_id="setup"))
+    task = collaboration.create_task(
+        CreateTaskInput(
+            project="alpha",
+            agent=admin.agent,
+            request_id="task",
+            title="Verify",
+            description="Check logs",
+        )
+    )
+    collaboration.send_message(
+        SendMessageInput(
+            project="alpha",
+            agent=admin.agent,
+            recipient=admin.agent,
+            request_id="message",
+            message="Private handoff",
+        )
+    )
+    with postgres.connection(write=True) as connection:
+        connection.execute(
+            "UPDATE agents SET last_seen_at = now() - interval '5 minutes' WHERE name = ?",
+            (admin.agent,),
+        )
+
+    with protected_server(tmp_path, postgres_dsn) as (url, key, tls):
+        root = url.removesuffix("/mcp") + "/dashboard"
+        async with httpx2.AsyncClient(verify=tls) as http:
+            page = await http.get(root)
+            assert page.status_code == 200 and "Memento dashboard" in page.text
+            assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
+            assert (await http.get(root + "/app.js")).status_code == 200
+            assert (await http.get(root + "/style.css")).status_code == 200
+            assert (await http.post(root + "/api/projects", json={})).status_code == 401
+            wrong_scope = signed(key, url, "admin", scope="other")
+            response = await http.post(
+                root + "/api/projects",
+                json={},
+                headers={"Authorization": f"Bearer {wrong_scope}"},
+            )
+            assert response.status_code == 403
+
+        async with httpx2.AsyncClient(
+            verify=tls,
+            headers={"Authorization": f"Bearer {signed(key, url, 'reader')}"},
+        ) as http:
+
+            async def api(action, **payload):
+                return await http.post(root + "/api/" + action, json=payload)
+
+            projects = await api("projects")
+            assert [item["slug"] for item in projects.json()["projects"]] == ["alpha"]
+            assert (await api("overview", project="beta")).status_code == 403
+            overview = await api("overview", project="alpha")
+            assert overview.json() == {"role": "reader", "metrics": None}
+            assert (await api("export", project="alpha", resource="memories")).status_code == 403
+            assert (
+                await api(
+                    "delete-memory",
+                    project="alpha",
+                    memory_id=first.id,
+                    confirm=True,
+                )
+            ).status_code == 403
+            filtered = await api("memories", project="alpha", query="%", category="note")
+            assert [item["id"] for item in filtered.json()["records"]] == [first.id]
+            latest = (await api("memories", project="alpha", limit=1)).json()
+            assert latest["next_cursor"] == second.id
+            earlier = (await api("memories", project="alpha", cursor=latest["next_cursor"])).json()
+            assert [item["id"] for item in earlier["records"]] == [first.id]
+            cps = (await api("checkpoints", project="alpha")).json()
+            assert cps["records"][0]["id"] == checkpoint.id
+            tasks = (await api("tasks", project="alpha", status="pending")).json()
+            assert [item["id"] for item in tasks["tasks"]] == [task.id]
+            agents = (await api("agents", project="alpha")).json()
+            assert {item["name"]: item["active"] for item in agents["records"]} == {
+                admin.agent: False,
+                reader.agent: True,
+            }
+            timeline = (await api("timeline", project="alpha", limit=2)).json()
+            assert timeline["next_cursor"]
+            rest = (await api("timeline", project="alpha", cursor=timeline["next_cursor"])).json()
+            entries = timeline["records"] + rest["records"]
+            assert len(entries) == len({(item["kind"], item["id"]) for item in entries}) == 4
+            assert "Private handoff" not in json.dumps(entries)
+
+        async with httpx2.AsyncClient(
+            verify=tls,
+            headers={"Authorization": f"Bearer {signed(key, url, 'admin')}"},
+        ) as http:
+
+            async def admin_api(action, **payload):
+                return await http.post(root + "/api/" + action, json=payload)
+
+            overview = (await admin_api("overview", project="alpha")).json()
+            assert overview["role"] == "admin" and overview["metrics"]["memories"] == 2
+            timeline = await admin_api("timeline", project="alpha", kind="task_event")
+            assert "Private handoff" in timeline.text
+            exported = await admin_api("export", project="alpha", resource="memories")
+            assert [record["id"] for record in exported.json()["records"]] == [first.id, second.id]
+            missing_confirm = await admin_api("delete-memory", project="alpha", memory_id=first.id)
+            assert missing_confirm.status_code == 400
+            for confirm in (False, 1):
+                rejected = await admin_api(
+                    "delete-memory", project="alpha", memory_id=first.id, confirm=confirm
+                )
+                assert rejected.status_code == 400
+            cross = await admin_api(
+                "delete-memory",
+                project="alpha",
+                memory_id=foreign.id,
+                confirm=True,
+            )
+            assert cross.json() == {"deleted": False}
+            result = await admin_api(
+                "delete-memory",
+                project="alpha",
+                memory_id=first.id,
+                confirm=True,
+            )
+            assert result.json() == {"deleted": True}
+            access.revoke("alpha", admin)
+            assert (await admin_api("overview", project="alpha")).status_code == 403

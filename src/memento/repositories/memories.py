@@ -46,6 +46,7 @@ class MemoryRepository:
         *,
         query: str | None = None,
         category: str | None = None,
+        before_id: int | None = None,
     ) -> list[Row]:
         pattern = None
         if query is not None:
@@ -58,7 +59,8 @@ class MemoryRepository:
             WHERE p.slug = ? AND (CAST(? AS TEXT) IS NULL OR m.category = ?)
               AND (CAST(? AS TEXT) IS NULL OR lower(m.title) LIKE lower(?) ESCAPE '!'
                    OR lower(m.content) LIKE lower(?) ESCAPE '!')
+              AND (CAST(? AS BIGINT) IS NULL OR m.id < ?)
             ORDER BY m.id DESC LIMIT ?
             """,
-            (project, category, category, pattern, pattern, pattern, limit),
+            (project, category, category, pattern, pattern, pattern, before_id, before_id, limit),
         ).fetchall()

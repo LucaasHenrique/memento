@@ -55,7 +55,7 @@ class AccessService:
 
     def require(
         self, identity: Identity, project: str, operation: str, required: ProjectRole
-    ) -> None:
+    ) -> ProjectRole:
         with self.database.connection(write=True) as connection:
             row = connection.execute(
                 """SELECT p.id, acl.role FROM projects p
@@ -71,8 +71,9 @@ class AccessService:
                 "allowed" if allowed else "denied",
                 row["id"] if row else None,
             )
-        if not allowed:
+        if not allowed or row is None:
             raise AccessDenied("Access denied for this project and operation.")
+        return row["role"]
 
     def list_projects(self, identity: Identity, request: ListProjectsInput) -> ProjectPage:
         with self.database.connection(write=True) as connection:

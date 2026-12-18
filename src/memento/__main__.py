@@ -3,6 +3,7 @@ import logging
 import uvicorn
 
 from memento.config import ConfigurationError, Settings
+from memento.dashboard import dashboard_routes
 from memento.database import Database, StorageError
 from memento.http_guard import SecureHttpGuard
 from memento.identity import LocalJwksVerifier
@@ -47,6 +48,7 @@ def main() -> int:
         max_request_body_size=MAX_REQUEST_BYTES,
         auth=verifier.auth_settings() if verifier else None,
         token_verifier=verifier,
+        custom_starlette_routes=dashboard_routes(access) if access else None,
     )
     # O SDK inclui Host e Origin rejeitados nas mensagens de diagnóstico.
     logging.getLogger("mcp.server.transport_security").setLevel(logging.ERROR)

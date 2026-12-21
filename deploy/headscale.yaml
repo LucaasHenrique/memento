@@ -1,0 +1,31 @@
+# The Compose overlay supplies the public URL and ACME hostname.
+listen_addr: 0.0.0.0:443
+metrics_listen_addr: ""
+disable_check_updates: true
+unix_socket: /var/lib/headscale/headscale.sock
+noise:
+  private_key_path: /var/lib/headscale/noise.key
+prefixes:
+  v4: 100.64.0.0/10
+  v6: fd7a:115c:a1e0::/48
+  allocation: sequential
+derp:
+  server:
+    enabled: false
+  urls:
+    - https://controlplane.tailscale.com/derpmap/default
+  auto_update_enabled: true
+  update_frequency: 3h
+database:
+  type: sqlite
+  sqlite:
+    path: /var/lib/headscale/headscale.db
+    write_ahead_log: true
+tls_letsencrypt_challenge_type: TLS-ALPN-01
+tls_letsencrypt_cache_dir: /var/lib/headscale/acme
+policy:
+  mode: file
+  path: /etc/headscale/policy.json
+dns:
+  magic_dns: false
+  override_local_dns: false

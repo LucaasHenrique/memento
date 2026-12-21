@@ -1,0 +1,23 @@
+services:
+  tailnet:
+    build:
+      context: ./deploy
+      dockerfile: headscale.Dockerfile
+    restart: unless-stopped
+    init: true
+    network_mode: host
+    depends_on:
+      memento:
+        condition: service_healthy
+    environment:
+      MEMENTO_TAILNET_HOSTNAME: "${MEMENTO_TAILNET_HOSTNAME:-}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "pidof", "haproxy"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+      start_period: 5s

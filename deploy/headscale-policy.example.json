@@ -1,0 +1,13 @@
+{
+  "tagOwners": {
+    "tag:memento-hub": ["owner@"],
+    "tag:memento-client": ["owner@"]
+  },
+  "grants": [
+    {
+      "src": ["tag:memento-client"],
+      "dst": ["tag:memento-hub"],
+      "ip": ["tcp:8000"]
+    }
+  ]
+}

@@ -2,7 +2,12 @@ from http.client import HTTPConnection
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from memento.config import Settings
+import httpx2
+import pytest
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+from memento.config import ConfigurationError, Settings
 from memento.server import transport_security
 from scripts.smoke_test import TOOLS, call, client, exercise, local_server, verify
 
@@ -111,3 +116,61 @@ def test_only_configured_tunnel_port_is_allowed() -> None:
     assert "127.0.0.1:8001" in security.allowed_hosts
     assert "127.0.0.1:8002" not in security.allowed_hosts
     assert "http://127.0.0.1:8001" in security.allowed_origins
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"MEMENTO_TAILNET_IP": "0.0.0.0"},
+        {"MEMENTO_TAILNET_IP": "127.0.0.1"},
+        {"MEMENTO_TAILNET_IP": "100.128.0.1"},
+        {"MEMENTO_TAILNET_IP": "100.64.0.10:8000"},
+        {"MEMENTO_TAILNET_IP": "fd7a:115c:a1e0::1"},
+        {"MEMENTO_TAILNET_IP": ""},
+        {"MEMENTO_TAILNET_HOSTNAME": "hub.tailnet.example"},
+        {"MEMENTO_TAILNET_IP": "100.64.0.10", "MEMENTO_TAILNET_HOSTNAME": "*.tailnet.example"},
+        {
+            "MEMENTO_TAILNET_IP": "100.64.0.10",
+            "MEMENTO_TAILNET_HOSTNAME": "https://tailnet.example",
+        },
+    ],
+)
+def test_tailnet_requires_a_private_address_and_exact_hostname(env: dict[str, str]) -> None:
+    with pytest.raises(ConfigurationError, match="MEMENTO_TAILNET_"):
+        Settings.from_env(env)
+
+
+async def test_tailnet_endpoint_has_exact_host_and_origin_allowlists(tmp_path: Path) -> None:
+    env = {
+        "MEMENTO_TAILNET_IP": "100.64.0.10",
+        "MEMENTO_TAILNET_HOSTNAME": "hub.tailnet.example",
+        "MEMENTO_TUNNEL_PORT": "8001",
+    }
+    with local_server(tmp_path / "memory.db", environment=env) as url:
+        port = urlsplit(url).port
+        for host in ("127.0.0.1", "100.64.0.10", "hub.tailnet.example"):
+            authority = f"{host}:{port}"
+            headers = {"Host": authority, "Origin": f"http://{authority}"}
+            async with httpx2.AsyncClient(headers=headers) as http:
+                async with streamable_http_client(url, http_client=http) as (read, write):
+                    async with ClientSession(read, write) as session:
+                        await session.initialize()
+                        assert (await call(session, "list_projects"))["projects"] == []
+
+        async with httpx2.AsyncClient() as http:
+            for host in ("100.64.0.11", "other.tailnet.example", "hub.tailnet.example.evil.test"):
+                rejected = await http.post(url, headers={"Host": f"{host}:{port}"}, json={})
+                assert rejected.status_code == 421
+            wrong_port = 8001 if port != 8001 else 8002
+            rejected = await http.post(
+                url, headers={"Host": f"hub.tailnet.example:{wrong_port}"}, json={}
+            )
+            assert rejected.status_code == 421
+            for origin in (
+                f"http://other.tailnet.example:{port}",
+                f"https://hub.tailnet.example:{port}",
+            ):
+                rejected = await http.post(
+                    url, headers={"Host": f"hub.tailnet.example:{port}", "Origin": origin}, json={}
+                )
+                assert rejected.status_code == 403

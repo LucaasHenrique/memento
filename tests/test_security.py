@@ -140,6 +140,14 @@ def test_incomplete_security_configuration_fails_closed(env: dict[str, str]) -> 
         Settings.from_env(env)
 
 
+def test_tailnet_http_cannot_use_the_oauth_https_profile(tmp_path: Path) -> None:
+    env, _, _ = prepare_security(tmp_path, 8000)
+    with pytest.raises(ConfigurationError, match="tailnet HTTP"):
+        Settings.from_env(
+            env | {"MEMENTO_POSTGRES_DSN": "host=localhost", "MEMENTO_TAILNET_IP": "100.64.0.10"}
+        )
+
+
 async def test_jwt_audience_issuer_expiration_and_rotation(tmp_path: Path) -> None:
     env, original_key, _ = prepare_security(tmp_path, 8000)
     settings = Settings.from_env(env | {"MEMENTO_POSTGRES_DSN": "host=localhost"})

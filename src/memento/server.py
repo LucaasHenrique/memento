@@ -54,6 +54,14 @@ def transport_security(settings: Settings) -> TransportSecuritySettings:
         hosts.extend(f"{host}:{port}" for port in sorted(ports))
         if 80 in ports:
             hosts.append(host)
+    if settings.tailnet is not None:
+        names = [str(settings.tailnet.address)]
+        if settings.tailnet.hostname is not None:
+            names.append(settings.tailnet.hostname)
+        for name in names:
+            hosts.append(f"{name}:{settings.port}")
+            if settings.port == 80:
+                hosts.append(name)
     return TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
         allowed_hosts=hosts,

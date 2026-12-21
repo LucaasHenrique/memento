@@ -1,6 +1,8 @@
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -110,6 +112,38 @@ class SecureSettings:
         return cls(issuer, resource, *paths, limit)
 
 
+TAILNET_IPV4 = IPv4Network("100.64.0.0/10")
+DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+
+
+@dataclass(frozen=True, slots=True)
+class TailnetSettings:
+    address: IPv4Address
+    hostname: str | None = None
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str]) -> "TailnetSettings | None":
+        address = env.get("MEMENTO_TAILNET_IP")
+        hostname = env.get("MEMENTO_TAILNET_HOSTNAME") or None
+        if address is None:
+            if hostname is not None:
+                raise ConfigurationError("MEMENTO_TAILNET_HOSTNAME requires MEMENTO_TAILNET_IP.")
+            return None
+        try:
+            ip = IPv4Address(address)
+        except ValueError:
+            raise ConfigurationError("MEMENTO_TAILNET_IP must be a tailnet IPv4 address.") from None
+        if ip not in TAILNET_IPV4:
+            raise ConfigurationError("MEMENTO_TAILNET_IP must be inside 100.64.0.0/10.")
+        if hostname is not None and (
+            len(hostname) > 253
+            or not any(char.isalpha() for char in hostname)
+            or not all(DNS_LABEL.fullmatch(label) for label in hostname.split("."))
+        ):
+            raise ConfigurationError("MEMENTO_TAILNET_HOSTNAME must be a lowercase DNS name.")
+        return cls(ip, hostname)
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     host: str = "127.0.0.1"
@@ -122,6 +156,7 @@ class Settings:
     model_dir: Path | None = None
     postgres_password: str | None = field(default=None, repr=False)
     security: SecureSettings | None = None
+    tailnet: TailnetSettings | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -146,6 +181,10 @@ class Settings:
         model = env.get("MEMENTO_MODEL_DIR")
         if model and not dsn:
             raise ConfigurationError("O modelo semântico requer PostgreSQL com pgvector.")
+        security = SecureSettings.from_env(env, dsn)
+        tailnet = TailnetSettings.from_env(env)
+        if security is not None and tailnet is not None:
+            raise ConfigurationError("The tailnet HTTP and OAuth HTTPS modes are separate.")
         return cls(
             host,
             port,
@@ -156,5 +195,6 @@ class Settings:
             dsn,
             Path(model) if model else None,
             postgres_password_from_env(env),
-            SecureSettings.from_env(env, dsn),
+            security,
+            tailnet,
         )

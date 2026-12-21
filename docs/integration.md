@@ -75,11 +75,14 @@ project role. [Authenticated setup](authentication.md)
 
 ## Laptop → VM → laptop walkthrough
 
-The workflow was simulated locally with MCP clients and temporary Git clones.
-The two-machine test with Codex sessions and an SSH tunnel is pending. Compose
-now uses PostgreSQL. When migrating an existing SQLite deployment, use the same
-server address and port and compare memory and checkpoint IDs with those recorded
-before the switch. [Migration guide](operations.md#migrate-an-existing-compose-sqlite-volume)
+The two-machine handoff passed with Codex on the notebook and OpenCode on an
+Oracle Cloud VM. Both clients used the same PostgreSQL-backed hub, reached over
+SSH from the notebook and over loopback from the VM.
+[Handoff results](progress.md#codex-and-opencode-handoff)
+
+When migrating an existing SQLite deployment, use the same server address and
+port and compare memory and checkpoint IDs with those recorded before the switch.
+[Migration guide](operations.md#migrate-an-existing-compose-sqlite-volume)
 
 1. Clone the same Git repository on both machines and choose a shared test slug.
    Add the [example instructions](consumer-agents.md) to the project's `AGENTS.md`.

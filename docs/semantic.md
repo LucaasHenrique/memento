@@ -1,7 +1,10 @@
 # PostgreSQL and semantic memory
 
 The default Compose deployment uses PostgreSQL. The backend and SQLite importer
-have been verified locally. Deployment and restore on the VM remain pending.
+have been verified locally. The Oracle Cloud VM deployment served an MCP
+checkpoint over SSH after a PostgreSQL restart and Memento container
+recreation. A restore to a separate database preserved both smoke checkpoint
+IDs, summaries, and next steps.
 [Compose setup and migration](operations.md)
 
 The PostgreSQL backend requires pgvector even for text-only search. The local

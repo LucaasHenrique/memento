@@ -11,8 +11,13 @@ authenticated HTTPS overlay adds OAuth, project permissions, and a browser
 An existing installation can [switch to Memento while keeping its data](operations.md#upgrade-an-existing-memento-deployment).
 
 PostgreSQL deployment, restore, coordination, and HTTPS authorization passed
-in Docker on the Fedora host. The VM deployment, the live OAuth issuer, and the
-laptop → VM → laptop Codex handoff remain pending.
+in Docker on the Fedora host. On the Oracle Cloud VM, PostgreSQL and Memento
+started successfully, and the notebook retrieved the same checkpoint over SSH
+after PostgreSQL restarted and the Memento container was recreated. The VM
+backup and restore check passed. The laptop → VM → laptop handoff passed
+with Codex and OpenCode on a separate 4 GB Oracle Cloud VM. The dashboard
+passed the HTTPS and permission checks on that VM with a locally signed test
+token. Verification with a live OAuth issuer remains pending.
 
 ## Phase 1 — Setup and persistence
 
@@ -235,3 +240,45 @@ Firefox 155 verified sign-in, reader and admin controls, a mobile-width layout,
 literal search, text rendering, agent presence, export, cancellation and
 confirmation of a deletion, and sign-out. The built wheel includes the dashboard
 assets.
+
+## Oracle Cloud VM validation
+
+The user built and started the default PostgreSQL Compose stack on the VM.
+Both containers reported healthy and Memento was published at
+`127.0.0.1:8000`. The MCP smoke test created project
+`smoke-2b9cf9b11e4a4a4ea8b54de2e08c3c36`. From the notebook,
+`--verify-project` retrieved its checkpoint through the SSH tunnel. The user
+reported that the same check passed again after restarting PostgreSQL and
+recreating the Memento container.
+
+The user created a PostgreSQL dump and restored it into a separate database
+on the VM. SQL queries returned matching checkpoint IDs (1 and 2), summaries,
+and next steps for the smoke project in both databases. Memento continued
+to use the original database.
+
+### Codex and OpenCode handoff
+
+Codex on the notebook connected over SSH to Memento on the 4 GB VM. OpenCode
+on that VM connected over loopback. Both sessions used the project
+`handoff-oracle-01` and started from Git commit
+`b2b6620ad594e074f58394f2e4e6d436a98275b1` on `main`.
+
+Codex saved the decision and checkpoint 1. OpenCode retrieved both, checked
+the Git state, created `handoff.txt`, and saved checkpoint 2 as `vm` with
+`dirty_worktree: true`. A fresh Codex session on the notebook retrieved
+checkpoint 2 and confirmed that its own checkout was clean. The file stayed
+in the VM checkout.
+
+### HTTPS dashboard on the VM
+
+The user enabled the secure Compose overlay on the 4 GB VM and opened the
+dashboard through the SSH tunnel. The dashboard accepted a short-lived RS256
+test token signed locally. The notebook received HTTP 200 from the dashboard
+with curl configured to trust the mkcert CA. The browser displayed a certificate
+warning on the initial visit.
+
+A reader grant exposed the disposable `painel-validacao` project and its
+test memory. After granting admin access, the dashboard exported memory 2 as
+JSON. The user confirmed that cancelling deletion preserved the memory,
+confirming deletion removed it, and revoking the grant blocked subsequent
+access. Live OAuth token issuance remains unverified.

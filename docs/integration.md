@@ -1,5 +1,10 @@
 # Codex CLI integration
 
+## Connect an approved Headscale device
+
+Enroll the device and register the hub's private MCP URL once in Codex or
+OpenCode. [Headscale setup and device approval](headscale.md)
+
 ## Quick connect from a new machine
 
 Keep the [private service](operations.md) running on the hub VM at

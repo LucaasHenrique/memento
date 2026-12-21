@@ -1,8 +1,8 @@
 # Memento
 
 Memento is a self-hosted MCP server that shares persistent memories and
-checkpoints across coding agents. Run the server on a VM, reach it from your laptop
-over SSH, and sync the code separately with Git. The server needs no LLM or model
+checkpoints across coding agents. Run the server on a VM and connect your laptop
+or worker VMs over Headscale or SSH. Sync the code separately with Git. The server needs no LLM or model
 credentials. Native agent sessions, processes, and local files stay on their
 original machines.
 
@@ -71,6 +71,12 @@ when available. Context and text search sort by descending ID. Hybrid search
 combines text and vector similarity rankings. `has_more` signals that additional
 results exist. Context and hybrid search cap the structured JSON response at
 30,000 characters and report budget truncation with `truncated_by_budget`.
+
+## Connect over a private Headscale network
+
+Run Headscale, Memento and PostgreSQL on one VM with Docker Compose. Approve
+devices in Headscale and point Codex or OpenCode at the private MCP URL.
+[Single-VM deployment and device approval](docs/headscale.md)
 
 ## VM deployment, SSH, and data recovery
 

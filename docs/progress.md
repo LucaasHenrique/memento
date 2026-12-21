@@ -282,3 +282,43 @@ test memory. After granting admin access, the dashboard exported memory 2 as
 JSON. The user confirmed that cancelling deletion preserved the memory,
 confirming deletion removed it, and revoking the grant blocked subsequent
 access. Live OAuth token issuance remains unverified.
+
+## Headscale device access
+
+Added a Compose overlay for private Streamable HTTP on the hub's tailnet IPv4
+address. The application stays on loopback and PostgreSQL keeps its existing
+volume. The `tailnet` service detects the assigned address, opens the socket
+on `tailscale0` as an unprivileged user, and passes the listener to HAProxy.
+The proxy validates Host and Origin before forwarding requests. Docker's
+restart policy starts the stack after a reboot, and the `tailnet` service waits
+for the Tailscale address to become available.
+[Setup and device approval](headscale.md)
+
+Ruff, the SQLite smoke test, and the full **80-test** suite with pgvector 0.8.2
+and the semantic model passed. A disposable Compose deployment with
+Headscale 0.29.8 and kernel-mode Tailscale clients verified MCP initialization,
+tool discovery, a PostgreSQL round trip, Host and Origin rejections,
+proxy restart, and device revocation. The proxy waited without a listener
+when Compose started first and opened the endpoint automatically when
+Tailscale assigned the address. A request routed to the tailnet address
+through a second interface could not reach MCP. The Oracle VM deployment
+and reboot remain pending.
+
+### Headscale and Memento on one VM
+
+The single-VM Compose overlay starts the Headscale controller on HTTPS 443
+and gives the hub's Tailscale client and MCP proxy a shared, isolated Docker
+network namespace. The Headscale database and Tailscale identity persist
+in dedicated volumes. The proxy uses Docker DNS to reach Memento as its
+container address changes.
+
+An isolated deployment ran all five services in the same Compose project.
+A test certificate verified HTTPS control and enrollment, and an approved
+device saved and read a PostgreSQL-backed memory over the tailnet. Traffic
+routed to the tailnet address through the Docker uplink was denied. The
+proxy recovered after Memento was recreated and retained the same private
+endpoint after the hub's Tailscale client restarted. The external-controller
+overlay also passed its end-to-end test. All **80 tests** and the SQLite
+smoke test passed.
+
+Public certificate issuance and deployment on the Oracle VM remain pending.

@@ -24,7 +24,9 @@ Retain these files when reusing the database volume. PostgreSQL initializes
 the roles and their passwords only on the first startup of a new volume.
 [Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/)
 
-For multi-user access, use the [authenticated HTTPS overlay](authentication.md).
+For device approvals and direct MCP connections, use the
+[Headscale deployment](headscale.md). Use the [authenticated HTTPS overlay](authentication.md)
+for per-project access control.
 The commands on this page use the private baseline configuration.
 
 For a fresh deployment, start the stack and check the MCP port.
@@ -65,6 +67,8 @@ docker compose up -d --build --wait
 ```
 
 Use the same Compose files you already use for SQLite or authenticated HTTPS.
+For Headscale, run the [Compose startup command](headscale.md#enroll-the-hub-and-start-memento)
+from the updated checkout.
 The MCP URL and project slugs stay the same. Memento retains the PostgreSQL
 database, role, schema, and Compose volume names so it can open existing data.
 Environment settings use the `MEMENTO_` prefix. Values under the former

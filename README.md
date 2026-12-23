@@ -72,11 +72,118 @@ combines text and vector similarity rankings. `has_more` signals that additional
 results exist. Context and hybrid search cap the structured JSON response at
 30,000 characters and report budget truncation with `truncated_by_budget`.
 
-## Connect over a private Headscale network
+## Deploy with Headscale on one VM
 
-Run Headscale, Memento and PostgreSQL on one VM with Docker Compose. Approve
-devices in Headscale and point Codex or OpenCode at the private MCP URL.
-[Single-VM deployment and device approval](docs/headscale.md)
+Docker Compose runs Headscale, Memento, and PostgreSQL together. Tailscale
+clients register at the public Headscale HTTPS URL. Approved devices reach
+Memento at its private tailnet address.
+
+### Prepare and start the VM
+
+Use a Linux VM with kernel 5.7 or newer, `/dev/net/tun`, Docker Engine 28 or
+newer with Compose, and OpenSSL. Point a DNS name such as
+`headscale.example.com` to the VM's public IP. Allow inbound TCP 443 for
+Headscale and keep MCP (8000) and PostgreSQL (5432) private.
+
+In the Memento checkout on the VM, create these files once for a fresh
+installation. Reuse the existing password files when keeping a database volume.
+
+```sh
+install -d -m 0700 data/secrets
+(
+    umask 077
+    set -eC
+    openssl rand -hex 32 > data/secrets/postgres-admin
+    openssl rand -hex 32 > data/secrets/postgres-app
+) && chmod 0444 data/secrets/postgres-admin data/secrets/postgres-app
+```
+
+Set these values in `.env`, substituting your own hostname.
+
+```dotenv
+COMPOSE_FILE=compose.yaml:compose.headscale-single-vm.yaml
+MEMENTO_HEADSCALE_HOSTNAME=headscale.example.com
+```
+
+Start the containers and create the Headscale user once.
+
+```sh
+docker compose up -d --build
+docker compose exec headscale headscale users create owner
+```
+
+From your notebook, check that the controller responds with `{"status":"pass"}`
+over HTTPS.
+
+```sh
+curl -fsS https://headscale.example.com/health
+```
+
+### Enroll the hub
+
+On the VM, start the hub's Tailscale registration. Leave this terminal open
+and open the registration URL it prints.
+
+```sh
+docker compose exec tailscale tailscale up \
+  --login-server=https://headscale.example.com \
+  --advertise-tags=tag:memento-hub --accept-dns=false
+```
+
+In a second Bash terminal on the VM, from the same checkout, run the command
+below. When prompted, paste only the `hskey-authreq-…` code from the page and
+press Enter.
+
+```bash
+read -r -p 'Paste the Auth ID: ' AUTH_ID && \
+  docker compose exec headscale headscale auth register --user owner --auth-id "$AUTH_ID"
+```
+
+Once Headscale reports that the node is registered, check the private MCP URL.
+
+```sh
+unset AUTH_ID
+docker compose up -d --wait
+docker compose logs --tail=20 tailnet
+```
+
+The `MCP endpoint` line shows a URL such as `http://100.64.0.10:8000/mcp`.
+Use that URL on approved remote devices.
+
+### Enroll a notebook or worker VM
+
+Install Tailscale on the device. Run this command on that device to add the
+Headscale profile and request the client tag.
+
+```sh
+sudo tailscale login --login-server=https://headscale.example.com \
+  --advertise-tags=tag:memento-client
+```
+
+Open the registration URL from that device and use the same
+[approval command](#enroll-the-hub) on the VM with the new Auth ID. On the
+device, check that `tailscale status` lists `memento-hub`. Each approved
+device can read and write all projects in this configuration.
+
+### Connect Codex or OpenCode
+
+On the approved device, register the URL from the hub's logs once. If the
+agent already has a `memento` entry, update its URL in the agent's configuration.
+
+```sh
+codex mcp add memento --url http://100.64.0.10:8000/mcp
+codex mcp list
+```
+
+```sh
+opencode mcp add memento --global --url http://100.64.0.10:8000/mcp
+opencode mcp list
+```
+
+On a fresh hub, ask the agent to save a test checkpoint under a shared
+project slug. Open another session and read it back using that slug.
+For daily use, keep the Headscale profile connected and open the agent as usual.
+[Deployment details and device revocation](docs/headscale.md)
 
 ## VM deployment, SSH, and data recovery
 

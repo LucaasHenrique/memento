@@ -92,7 +92,7 @@ proxy opens that listener on `tailscale0` and forwards allowed requests to
 Memento across Docker's private bridge. Use `http://127.0.0.1:8000/mcp` for
 agents running directly on the VM.
 
-## Approve a notebook or worker VM
+## Approve a laptop or worker VM
 
 Install Tailscale on the new machine and start registration against the public
 Headscale URL. Request the client tag.

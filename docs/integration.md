@@ -80,9 +80,9 @@ project role. [Authenticated setup](authentication.md)
 
 ## Laptop → VM → laptop walkthrough
 
-The two-machine handoff passed with Codex on the notebook and OpenCode on an
+The two-machine handoff passed with Codex on the laptop and OpenCode on an
 Oracle Cloud VM. Both clients used the same PostgreSQL-backed hub, reached over
-SSH from the notebook and over loopback from the VM.
+SSH from the laptop and over loopback from the VM.
 [Handoff results](progress.md#codex-and-opencode-handoff)
 
 When migrating an existing SQLite deployment, use the same server address and

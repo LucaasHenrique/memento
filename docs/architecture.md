@@ -2,12 +2,12 @@
 
 ```mermaid
 flowchart LR
-  Notebook["Laptop agent"] -->|"MCP over SSH"| MCP["MCP server on the VM"]
+  Laptop["Laptop agent"] -->|"MCP over SSH"| MCP["MCP server on the VM"]
   VM["VM agent"] -->|"MCP over loopback"| MCP
   MCP --> Services["Memory services"]
   Services --> Postgres[("PostgreSQL with pgvector")]
   Services -.-> SQLite[("SQLite for local or legacy use")]
-  Notebook --> Git["Git repository"]
+  Laptop --> Git["Git repository"]
   VM --> Git
 ```
 
@@ -55,7 +55,7 @@ List fields are required and may be empty.
 ```json
 {
   "project": "springbank",
-  "agent": "codex-notebook",
+  "agent": "codex-laptop",
   "summary": "Initial authentication is implemented.",
   "completed": ["Create the token service"],
   "pending": ["Integration tests"],

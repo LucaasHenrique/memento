@@ -12,7 +12,7 @@ An existing installation can [switch to Memento while keeping its data](operatio
 
 PostgreSQL deployment, restore, coordination, and HTTPS authorization passed
 in Docker on the Fedora host. On the Oracle Cloud VM, PostgreSQL and Memento
-started successfully, and the notebook retrieved the same checkpoint over SSH
+started successfully, and the laptop retrieved the same checkpoint over SSH
 after PostgreSQL restarted and the Memento container was recreated. The VM
 backup and restore check passed. The laptop → VM → laptop handoff passed
 with Codex and OpenCode on a separate 4 GB Oracle Cloud VM. The dashboard
@@ -246,7 +246,7 @@ assets.
 The user built and started the default PostgreSQL Compose stack on the VM.
 Both containers reported healthy and Memento was published at
 `127.0.0.1:8000`. The MCP smoke test created project
-`smoke-2b9cf9b11e4a4a4ea8b54de2e08c3c36`. From the notebook,
+`smoke-2b9cf9b11e4a4a4ea8b54de2e08c3c36`. From the laptop,
 `--verify-project` retrieved its checkpoint through the SSH tunnel. The user
 reported that the same check passed again after restarting PostgreSQL and
 recreating the Memento container.
@@ -258,14 +258,14 @@ to use the original database.
 
 ### Codex and OpenCode handoff
 
-Codex on the notebook connected over SSH to Memento on the 4 GB VM. OpenCode
+Codex on the laptop connected over SSH to Memento on the 4 GB VM. OpenCode
 on that VM connected over loopback. Both sessions used the project
 `handoff-oracle-01` and started from Git commit
 `b2b6620ad594e074f58394f2e4e6d436a98275b1` on `main`.
 
 Codex saved the decision and checkpoint 1. OpenCode retrieved both, checked
 the Git state, created `handoff.txt`, and saved checkpoint 2 as `vm` with
-`dirty_worktree: true`. A fresh Codex session on the notebook retrieved
+`dirty_worktree: true`. A fresh Codex session on the laptop retrieved
 checkpoint 2 and confirmed that its own checkout was clean. The file stayed
 in the VM checkout.
 
@@ -273,7 +273,7 @@ in the VM checkout.
 
 The user enabled the secure Compose overlay on the 4 GB VM and opened the
 dashboard through the SSH tunnel. The dashboard accepted a short-lived RS256
-test token signed locally. The notebook received HTTP 200 from the dashboard
+test token signed locally. The laptop received HTTP 200 from the dashboard
 with curl configured to trust the mkcert CA. The browser displayed a certificate
 warning on the initial visit.
 

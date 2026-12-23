@@ -112,7 +112,7 @@ docker compose up -d --build
 docker compose exec headscale headscale users create owner
 ```
 
-From your notebook, check that the controller responds with `{"status":"pass"}`
+From your laptop, check that the controller responds with `{"status":"pass"}`
 over HTTPS.
 
 ```sh
@@ -150,7 +150,7 @@ docker compose logs --tail=20 tailnet
 The `MCP endpoint` line shows a URL such as `http://100.64.0.10:8000/mcp`.
 Use that URL on approved remote devices.
 
-### Enroll a notebook or worker VM
+### Enroll a laptop or worker VM
 
 Install Tailscale on the device. Run this command on that device to add the
 Headscale profile and request the client tag.

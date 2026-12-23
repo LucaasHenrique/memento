@@ -2,7 +2,7 @@
 
 ## Goal
 
-A self-hosted operator installs the hub once. Each new notebook or VM generates
+A self-hosted operator installs the hub once. Each new laptop or VM generates
 its own credential and receives one approval. The owner then opens Codex or
 OpenCode as usual, and the agent starts its Memento connection automatically.
 The owner can revoke a device independently of the other devices.
@@ -23,7 +23,7 @@ network. The owner keeps using their administrative SSH account.
 
 ```mermaid
 flowchart LR
-    Admin["Administrator's notebook"] -->|"Administrative SSH"| Registry["Approve or revoke device keys"]
+    Admin["Administrator's laptop"] -->|"Administrative SSH"| Registry["Approve or revoke device keys"]
     Registry --> SSH["OpenSSH on the VM"]
     Agent["Codex or OpenCode"] -->|"Local MCP over stdio"| Connector["Memento connector"]
     Connector -->|"SSH tunnel using the device key"| SSH
@@ -109,7 +109,7 @@ single-use requests and an authenticated approval step.
 ### Prototype acceptance
 
 On a clean client, generate a request and verify that the device is refused
-before approval. Approve it from the administrator's notebook, then open Codex
+before approval. Approve it from the administrator's laptop, then open Codex
 and OpenCode and complete a handoff. Check that the connector rejects an
 unexpected SSH host key, that the device account is limited to the MCP port,
 and that shell and SFTP attempts are refused. Revoke the device, close its
@@ -210,7 +210,7 @@ controller overlay can use a Headscale installation on another machine.
 flowchart LR
     Admin["Hub owner"] -->|"Approve devices and set grants"| Control
 
-    subgraph Device["Notebook or worker VM"]
+    subgraph Device["Laptop or worker VM"]
         Agent["Codex or OpenCode"] --> Client["Tailscale client"]
     end
 

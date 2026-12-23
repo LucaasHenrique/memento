@@ -49,6 +49,18 @@ def _audit(
     )
 
 
+def grant_project(
+    connection: Connection, project: str, identity: Identity, role: ProjectRole, *, actor: str
+) -> None:
+    project_id = ensure_project(connection, project, timestamp())
+    connection.execute(
+        """INSERT INTO project_permissions VALUES (?, ?, ?)
+           ON CONFLICT (project_id, principal) DO UPDATE SET role = excluded.role""",
+        (project_id, identity.agent, role),
+    )
+    _audit(connection, actor, f"grant_{role}", "changed", project_id, target=identity.agent)
+
+
 class AccessService:
     def __init__(self, database: PostgresDatabase) -> None:
         self.database = database
@@ -92,20 +104,7 @@ class AccessService:
 
     def grant(self, project: str, identity: Identity, role: ProjectRole) -> None:
         with self.database.connection(write=True) as connection:
-            project_id = ensure_project(connection, project, timestamp())
-            connection.execute(
-                """INSERT INTO project_permissions VALUES (?, ?, ?)
-                   ON CONFLICT (project_id, principal) DO UPDATE SET role = excluded.role""",
-                (project_id, identity.agent, role),
-            )
-            _audit(
-                connection,
-                "local-admin",
-                f"grant_{role}",
-                "changed",
-                project_id,
-                target=identity.agent,
-            )
+            grant_project(connection, project, identity, role, actor="local-admin")
 
     def revoke(self, project: str, identity: Identity) -> bool:
         with self.database.connection(write=True) as connection:

@@ -5,11 +5,13 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from memento.config import SecureSettings
+from memento.config import PublicSettings, SecureSettings
 
 
 class SecureHttpGuard:
-    def __init__(self, app: ASGIApp, settings: SecureSettings, *, max_body_bytes: int) -> None:
+    def __init__(
+        self, app: ASGIApp, settings: SecureSettings | PublicSettings, *, max_body_bytes: int
+    ) -> None:
         self.app = app
         self.authority = settings.authority
         self.max_requests = settings.requests_per_minute

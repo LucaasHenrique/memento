@@ -2,10 +2,11 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from hashlib import sha256
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 LogLevel = Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
 
@@ -52,6 +53,27 @@ def postgres_password_from_env(env: Mapping[str, str]) -> str | None:
     return password
 
 
+def _https_url(value: str) -> SplitResult:
+    try:
+        url = urlsplit(value)
+        port = url.port
+    except ValueError:
+        raise ConfigurationError("OAuth URLs must be valid HTTPS URLs.") from None
+    if (
+        url.scheme != "https"
+        or not url.hostname
+        or url.username is not None
+        or url.query
+        or url.fragment
+        or port == 0
+        or not value.isascii()
+        or url.netloc != url.netloc.lower()
+        or any(char.isspace() for char in value)
+    ):
+        raise ConfigurationError("OAuth URLs must be canonical HTTPS URLs.")
+    return url
+
+
 @dataclass(frozen=True, slots=True)
 class SecureSettings:
     issuer: str
@@ -81,24 +103,8 @@ class SecureSettings:
                 "OAuth mode requires PostgreSQL, issuer, resource, JWKS and TLS."
             )
         issuer, resource, jwks, cert, key = (env[name] for name in names)
-        for value in (issuer, resource):
-            try:
-                url = urlsplit(value)
-                port = url.port
-            except ValueError:
-                raise ConfigurationError("OAuth URLs must be valid HTTPS URLs.") from None
-            if (
-                url.scheme != "https"
-                or not url.hostname
-                or url.username is not None
-                or url.query
-                or url.fragment
-                or port == 0
-                or not value.isascii()
-                or url.netloc != url.netloc.lower()
-                or any(char.isspace() for char in value)
-            ):
-                raise ConfigurationError("OAuth URLs must be canonical HTTPS URLs.")
+        _https_url(issuer)
+        _https_url(resource)
         if urlsplit(resource).path != "/mcp":
             raise ConfigurationError("The OAuth resource URL must end in /mcp.")
         paths = tuple(Path(location) for location in (jwks, cert, key))
@@ -110,6 +116,55 @@ class SecureSettings:
             10_000,
         )
         return cls(issuer, resource, *paths, limit)
+
+
+@dataclass(frozen=True, slots=True)
+class PublicSettings:
+    resource: str
+    tls_certificate: Path
+    tls_key: Path
+    admin_digest: str = field(repr=False)
+    requests_per_minute: int = 120
+
+    @property
+    def authority(self) -> str:
+        return urlsplit(self.resource).netloc
+
+    @property
+    def origin(self) -> str:
+        return f"https://{self.authority}"
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str], dsn: str | None) -> "PublicSettings | None":
+        names = ("MEMENTO_PUBLIC_RESOURCE", "MEMENTO_ADMIN_PASSWORD_FILE")
+        if not any(name in env for name in names):
+            return None
+        if not dsn or not all(
+            env.get(name) for name in (*names, "MEMENTO_TLS_CERT", "MEMENTO_TLS_KEY")
+        ):
+            raise ConfigurationError(
+                "Public mode requires PostgreSQL, the public MCP URL, TLS and an admin secret."
+            )
+        resource = env["MEMENTO_PUBLIC_RESOURCE"]
+        url = _https_url(resource)
+        if url.path != "/mcp" or url.port == 443:
+            raise ConfigurationError("Use the canonical public HTTPS URL ending in /mcp.")
+        cert = Path(env["MEMENTO_TLS_CERT"])
+        key = Path(env["MEMENTO_TLS_KEY"])
+        if not cert.is_file() or not key.is_file():
+            raise ConfigurationError("Public mode TLS files must exist.")
+        try:
+            password = Path(env["MEMENTO_ADMIN_PASSWORD_FILE"]).read_text(encoding="ascii").strip()
+        except (OSError, UnicodeError, ValueError):
+            raise ConfigurationError("Cannot read the public admin secret.") from None
+        if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", password):
+            raise ConfigurationError(
+                "The public admin secret must be a random 32 to 128 character value."
+            )
+        limit = _integer(
+            "MEMENTO_REQUESTS_PER_MINUTE", env.get("MEMENTO_REQUESTS_PER_MINUTE", "120"), 10_000
+        )
+        return cls(resource, cert, key, sha256(password.encode()).hexdigest(), limit)
 
 
 TAILNET_IPV4 = IPv4Network("100.64.0.0/10")
@@ -157,6 +212,11 @@ class Settings:
     postgres_password: str | None = field(default=None, repr=False)
     security: SecureSettings | None = None
     tailnet: TailnetSettings | None = None
+    public: PublicSettings | None = None
+
+    @property
+    def https(self) -> SecureSettings | PublicSettings | None:
+        return self.public or self.security
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -181,10 +241,18 @@ class Settings:
         model = env.get("MEMENTO_MODEL_DIR")
         if model and not dsn:
             raise ConfigurationError("O modelo semântico requer PostgreSQL com pgvector.")
-        security = SecureSettings.from_env(env, dsn)
+        public = PublicSettings.from_env(env, dsn)
+        if public and any(
+            name in env
+            for name in ("MEMENTO_OAUTH_ISSUER", "MEMENTO_OAUTH_RESOURCE", "MEMENTO_OAUTH_JWKS")
+        ):
+            raise ConfigurationError("The public invite and external OAuth profiles are separate.")
+        security = SecureSettings.from_env(env, dsn) if public is None else None
         tailnet = TailnetSettings.from_env(env)
         if security is not None and tailnet is not None:
             raise ConfigurationError("The tailnet HTTP and OAuth HTTPS modes are separate.")
+        if public is not None and tailnet is not None:
+            raise ConfigurationError("The public HTTPS and tailnet HTTP profiles are separate.")
         return cls(
             host,
             port,
@@ -197,4 +265,5 @@ class Settings:
             postgres_password_from_env(env),
             security,
             tailnet,
+            public,
         )

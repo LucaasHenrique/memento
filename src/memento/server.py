@@ -40,11 +40,11 @@ MAX_REQUEST_BYTES = 128 * 1024
 
 
 def transport_security(settings: Settings) -> TransportSecuritySettings:
-    if settings.security is not None:
+    if settings.https is not None:
         return TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
-            allowed_hosts=[settings.security.authority],
-            allowed_origins=[f"https://{settings.security.authority}"],
+            allowed_hosts=[settings.https.authority],
+            allowed_origins=[f"https://{settings.https.authority}"],
         )
     ports = {settings.port}
     if settings.tunnel_port is not None:

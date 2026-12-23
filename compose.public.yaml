@@ -1,0 +1,22 @@
+services:
+  memento:
+    environment:
+      MEMENTO_PUBLIC_RESOURCE: "${MEMENTO_PUBLIC_RESOURCE:?Set the public HTTPS URL ending in /mcp}"
+      MEMENTO_ADMIN_PASSWORD_FILE: /run/secrets/memento-admin
+      MEMENTO_TLS_CERT: /run/secrets/mcp-tls-certificate
+      MEMENTO_TLS_KEY: /run/secrets/mcp-tls-key
+      MEMENTO_REQUESTS_PER_MINUTE: "${MEMENTO_REQUESTS_PER_MINUTE:-120}"
+    ports: !override
+      - "443:8000"
+    secrets:
+      - memento-admin
+      - mcp-tls-certificate
+      - mcp-tls-key
+
+secrets:
+  memento-admin:
+    file: ./data/security/admin
+  mcp-tls-certificate:
+    file: ./data/security/tls.pem
+  mcp-tls-key:
+    file: ./data/security/tls.key

@@ -6,7 +6,9 @@ Memento has completed work through Phase 9 and passed local verification.
 The default Compose deployment uses PostgreSQL with pgvector. Native SQLite
 and the legacy Compose file still serve memory and checkpoint workflows. The
 authenticated HTTPS overlay adds OAuth, project permissions, and a browser
-[management dashboard](dashboard.md). Clients with SSH access can use the
+[management dashboard](dashboard.md). The [public HTTPS profile](public.md)
+issues OAuth credentials to agent installations through one-use invitations.
+Clients with SSH access can use the
 [one-command Codex launcher](integration.md#quick-connect-from-a-new-machine).
 An existing installation can [switch to Memento while keeping its data](operations.md#upgrade-an-existing-memento-deployment).
 
@@ -322,3 +324,22 @@ overlay also passed its end-to-end test. All **80 tests** and the SQLite
 smoke test passed.
 
 Public certificate issuance and deployment on the Oracle VM remain pending.
+
+## Public HTTPS with device invitations
+
+Added a separate Compose overlay that terminates TLS on port 443 and keeps
+PostgreSQL on the internal Docker network. The admin panel issues one-use
+invitations with project roles and revokes individual installations. Agents
+register as OAuth public clients and redeem invitations in a browser using
+the authorization-code flow with S256 PKCE. PostgreSQL migration 4 stores
+enrollments, invitations, and credentials. Tokens and invitation codes are
+stored as hashes. [Deployment and client setup](public.md)
+
+The full suite passed with **84 tests** using PostgreSQL with pgvector and the
+semantic model. The tests verified project permissions, concurrent redemption,
+expiry, token rotation, replay handling, and independent revocation. Ruff
+and the SQLite smoke test passed. A disposable Compose deployment accepted an
+authenticated MCP write over HTTPS and returned the same memory after the
+Memento container was recreated. Codex CLI 0.180.0 and OpenCode CLI 2.6.7
+both completed native OAuth login with separate invitations and appeared in
+the device panel. Deployment on a public VM remains pending.

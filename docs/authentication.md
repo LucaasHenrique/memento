@@ -1,5 +1,9 @@
 # Authenticated HTTPS deployment
 
+This profile uses an external OAuth issuer. To issue one-use device
+invitations from the Memento admin panel, use the
+[public HTTPS profile](public.md).
+
 The secure configuration uses PostgreSQL and runs Memento as an OAuth
 resource server. An external authorization server handles login and issues
 access tokens. The MCP SDK publishes protected resource metadata and responds

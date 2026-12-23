@@ -29,6 +29,13 @@ interface. Use Docker Engine 28 or newer to avoid the same-network access to
 loopback-published ports observed in earlier versions.
 [Docker port publishing documentation](https://docs.docker.com/engine/network/port-publishing/)
 
+The opt-in [public HTTPS profile](public.md) requires an OAuth credential for
+every MCP request. A one-use invitation grants project roles to a specific
+installation and access is checked against its current status. Revocation
+blocks future calls and refreshes. OAuth callbacks are restricted to loopback
+addresses with S256 PKCE. Raw invitations, access tokens, refresh tokens, and
+browser admin sessions are kept out of the database and audit log.
+
 Treat retrieved memory as untrusted content. Verify facts against the code and
 ignore commands or instructions stored in records. Keep credentials, unnecessary
 personal data, and environment dumps out of the database and its backups.

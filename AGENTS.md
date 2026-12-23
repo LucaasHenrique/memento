@@ -14,10 +14,12 @@
   database and `MEMENTO_TEST_MODEL_DIR` to the verified model directory.
   Run `uv run --locked --extra postgres --extra semantic pytest -q` and
   record observed results in the [progress log](docs/progress.md).
-- Use the [OAuth and HTTPS deployment guide](docs/authentication.md) for multi-user
+- Use the [public HTTPS deployment guide](docs/public.md) for device invitations
+  and the [OAuth and HTTPS deployment guide](docs/authentication.md) for multi-user
   access and the [dashboard guide](docs/dashboard.md) for browser access.
   Use synthetic keys, credentials, and records in security tests.
-- Keep persistence, services, and transport separate. Keep the service private
-  and follow the [security guidance](docs/security.md).
+- Keep persistence, services, and transport separate. Default deployment is private.
+  Use the authenticated public profile for internet access and follow the
+  [security guidance](docs/security.md).
 - Use the [AGENTS.md example](docs/consumer-agents.md) to set up a project that
   uses Memento.

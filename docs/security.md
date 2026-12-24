@@ -30,9 +30,11 @@ loopback-published ports observed in earlier versions.
 [Docker port publishing documentation](https://docs.docker.com/engine/network/port-publishing/)
 
 The opt-in [public HTTPS profile](public.md) requires an OAuth credential for
-every MCP request. A one-use invitation grants project roles to a specific
-installation and access is checked against its current status. Revocation
-blocks future calls and refreshes. OAuth callbacks are restricted to loopback
+every MCP request. A one-use invitation grants access to a specific
+installation. Specific projects are the default scope. The administrator can
+explicitly choose a role for all current and future projects. The server
+checks the installation and role on access. Revocation blocks future calls
+and refreshes. OAuth callbacks are restricted to loopback
 addresses with S256 PKCE. Raw invitations, access tokens, refresh tokens, and
 browser admin sessions are kept out of the database and audit log.
 

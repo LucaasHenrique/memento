@@ -65,9 +65,15 @@ Changing the administrator secret expires existing browser admin sessions.
 
 1. Open `https://memento.example.com/admin/devices` and sign in with the
    administrator secret.
-2. In **Project permissions**, enter one project slug and role per line,
-   for example `springbank:writer` and `archive:reader`. An invitation
-   can grant a project that has yet to receive its first memory.
+2. Under **Project access**, choose a scope and role.
+   - **Specific projects** lets you check projects that already exist. The
+     chosen role applies to each checked project. Open **Add projects or set
+     individual roles** to enter a new slug or assign a different role, such
+     as `springbank:writer` or `archive:reader`.
+   - **All projects** applies the selected role to every project, including
+     projects created after enrollment. With the Writer or Admin role, the
+     agent can initialize a new project through its first memory, checkpoint,
+     or agent registration.
 3. Select **Generate code**. Share the displayed code privately with the
    intended user. The code expires after 15 minutes or upon its first
    successful redemption.
@@ -75,7 +81,8 @@ Changing the administrator secret expires existing browser admin sessions.
 The available project roles are
 [reader, writer, and admin](authentication.md#assign-project-permissions).
 The project role `admin` grants project-level MCP permissions. The
-device administration page uses the separate administrator secret.
+device administration page uses the separate administrator secret. To change
+an existing installation's scope, revoke it and enroll with a new invitation.
 
 ## Connect Codex or OpenCode
 

@@ -20,7 +20,7 @@ Choose one Compose profile for remote access. Both run Memento with PostgreSQL.
 | Mode | MCP endpoint | How devices get access |
 | --- | --- | --- |
 | [Private network with Headscale](#private-network-with-headscale) | Private HTTP address inside the tailnet | The administrator approves each device in Headscale. Approved devices can read and write all projects. |
-| [Public network with HTTPS and invitations](#public-network-with-https-and-invitations) | Public HTTPS URL with OAuth | The administrator issues a one-use code with project permissions. Each agent installation can be revoked in the browser. |
+| [Public network with HTTPS and invitations](#public-network-with-https-and-invitations) | Public HTTPS URL with OAuth | The administrator issues a one-use code for specific projects or the whole hub. Each agent installation can be revoked in the browser. |
 
 ### Private network with Headscale
 
@@ -155,10 +155,10 @@ For daily use, keep the Headscale profile connected and open the agent as usual.
 
 4. Open `https://memento.example.com/admin/devices` and sign in using the
    random secret you saved in `data/security/admin` on the VM in step 1.
-5. In **Project permissions**, enter your Memento project slug followed by a
-   role (`reader`, `writer`, or `admin`). For example, `springbank:writer`
-   lets the agent read and write the project named `springbank`. Select
-   **Generate code** to get an invitation valid for one use within 15 minutes.
+5. Under **Project access**, choose **Specific projects** and check the
+   projects the agent can use, or choose **All projects** for current and future
+   projects. Pick **Writer** for read and write access, then select **Generate code**.
+   The invitation is valid for one use within 15 minutes.
 6. [Register the public MCP URL in Codex or OpenCode](docs/public.md#connect-codex-or-opencode).
    In the OAuth browser prompt, enter the device name and invitation code.
    The installation appears in the admin panel, where you can revoke it.

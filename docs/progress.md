@@ -353,3 +353,18 @@ origin checks reject missing, null, and foreign origins on protected forms.
 Firefox 155 reproduced the original rejection and verified sign-in, invitation
 creation, enrollment and the OAuth callback, device revocation, and sign-out
 with the corrected build. The fix still needs to be deployed on the public VM.
+
+### Invitation project scopes
+
+The public device panel offers **Specific projects** and **All projects**.
+The specific-project option lists existing projects and accepts new slugs and
+individual roles. A role for all projects applies to projects created after
+enrollment. PostgreSQL migration 5 preserves existing invitation and
+installation permissions. The server checks the global role for project
+listing and tool authorization in the public profile.
+
+All **86 tests** passed with PostgreSQL, pgvector, and the verified semantic
+model. The tests covered a version 4 database, projects added after
+enrollment, role enforcement, and revocation. The SQLite smoke test, Ruff,
+and the lockfile check passed. Firefox 155 submitted invitations for both
+scopes against a disposable HTTPS deployment.

@@ -56,3 +56,16 @@ DEVICE_MIGRATION = (
     )
     """,
 )
+
+
+DEVICE_PROJECT_SCOPE_MIGRATION = (
+    """
+    ALTER TABLE device_invites ADD COLUMN all_projects_role TEXT
+        CHECK (all_projects_role IN ('reader', 'writer', 'admin')),
+        ADD CHECK (all_projects_role IS NULL OR grants = '{}'::jsonb)
+    """,
+    """
+    ALTER TABLE device_installations ADD COLUMN all_projects_role TEXT
+        CHECK (all_projects_role IN ('reader', 'writer', 'admin'))
+    """,
+)

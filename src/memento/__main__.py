@@ -30,7 +30,7 @@ def build_http_app(settings: Settings, database: Database) -> ASGIApp:
     secure = settings.https
     if secure is not None:
         assert isinstance(database, PostgresDatabase)
-        access = AccessService(database)
+        access = AccessService(database, allow_all_projects=settings.public is not None)
     if settings.public is not None:
         assert isinstance(database, PostgresDatabase)
         store = DeviceStore(database, settings.public.origin + "/")

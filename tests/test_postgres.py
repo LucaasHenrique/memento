@@ -246,7 +246,7 @@ def test_collaboration_upgrade_preserves_existing_memories(
     assert _task(service).status == "pending"
     with database.connection() as connection:
         versions = connection.execute("SELECT version FROM agent_memory_schema ORDER BY version")
-        assert [row["version"] for row in versions.fetchall()] == [1, 2, 3, 4]
+        assert [row["version"] for row in versions.fetchall()] == [1, 2, 3, 4, 5]
 
 
 def test_concurrent_claims_have_one_winner(postgres: PostgresDatabase) -> None:

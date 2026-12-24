@@ -83,6 +83,7 @@ def build_server(service: MemoryService, *, access: AccessService | None = None)
         read_only: bool = False,
         admin: bool = False,
         destructive: bool = False,
+        creates_project: bool = False,
     ) -> None:
         input_schema = request.model_json_schema()
         if name == "get_context":
@@ -125,6 +126,7 @@ def build_server(service: MemoryService, *, access: AccessService | None = None)
                 validated.project,
                 name,
                 "admin" if admin else "reader" if read_only else "writer",
+                creates_project=creates_project,
             )
             return handler(validated)
 
@@ -136,6 +138,7 @@ def build_server(service: MemoryService, *, access: AccessService | None = None)
         SaveMemory,
         Memory,
         service.save_memory,
+        creates_project=True,
     )
     register(
         "get_context",
@@ -159,6 +162,7 @@ def build_server(service: MemoryService, *, access: AccessService | None = None)
         SaveCheckpoint,
         Checkpoint,
         service.save_checkpoint,
+        creates_project=True,
     )
     register(
         "get_latest_checkpoint",
@@ -195,6 +199,7 @@ def build_server(service: MemoryService, *, access: AccessService | None = None)
             collaboration.AgentCommand,
             collaboration.Agent,
             coordination.register_agent,
+            creates_project=True,
         )
         register(
             "heartbeat",

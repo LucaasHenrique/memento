@@ -91,22 +91,41 @@ class DeviceStore:
             ).fetchone()
         return (row["name"] or "MCP client") if row else None
 
-    def create_invite(self, invite_id: str, grants: dict[str, ProjectRole]) -> str | None:
+    def create_invite(
+        self,
+        invite_id: str,
+        grants: dict[str, ProjectRole],
+        *,
+        all_projects_role: ProjectRole | None = None,
+    ) -> str | None:
         invite = token_urlsafe(24)
         with self.database.connection(write=True) as db:
             db.execute("DELETE FROM device_invites WHERE expires_at <= now()")
             result = db.execute(
-                """INSERT INTO device_invites (id, digest, issuer, grants, expires_at)
-                   VALUES (?, ?, ?, ?::jsonb, now() + ? * interval '1 second')
+                """INSERT INTO device_invites
+                   (id, digest, issuer, grants, all_projects_role, expires_at)
+                   VALUES (?, ?, ?, ?::jsonb, ?, now() + ? * interval '1 second')
                    ON CONFLICT (id) DO NOTHING RETURNING id""",
-                (invite_id, secret_digest(invite), self.issuer, json.dumps(grants), INVITE_SECONDS),
+                (
+                    invite_id,
+                    secret_digest(invite),
+                    self.issuer,
+                    json.dumps(grants),
+                    all_projects_role,
+                    INVITE_SECONDS,
+                ),
             ).fetchone()
         return invite if result else None
+
+    def project_slugs(self) -> list[str]:
+        with self.database.connection() as db:
+            projects = db.execute("SELECT slug FROM projects ORDER BY slug").fetchall()
+        return [row["slug"] for row in projects]
 
     def invites(self) -> list[Any]:
         with self.database.connection() as db:
             return db.execute(
-                """SELECT id, grants, expires_at FROM device_invites
+                """SELECT id, grants, all_projects_role, expires_at FROM device_invites
                    WHERE issuer = ? AND used_at IS NULL AND expires_at > now()
                    ORDER BY expires_at""",
                 (self.issuer,),
@@ -132,7 +151,8 @@ class DeviceStore:
                 return None
             grant = db.execute(
                 """UPDATE device_invites SET used_at = now() WHERE digest = ? AND issuer = ?
-                   AND used_at IS NULL AND expires_at > now() RETURNING grants""",
+                   AND used_at IS NULL AND expires_at > now()
+                   RETURNING grants, all_projects_role""",
                 (secret_digest(invite), self.issuer),
             ).fetchone()
             if grant is None:
@@ -141,10 +161,27 @@ class DeviceStore:
             installation = uuid4().hex
             identity = Identity(self.issuer, installation)
             db.execute(
-                """INSERT INTO device_installations (id, client_id, issuer, name, principal)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (installation, login["client_id"], self.issuer, name, identity.agent),
+                """INSERT INTO device_installations
+                   (id, client_id, issuer, name, principal, all_projects_role)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (
+                    installation,
+                    login["client_id"],
+                    self.issuer,
+                    name,
+                    identity.agent,
+                    grant["all_projects_role"],
+                ),
             )
+            if grant["all_projects_role"] is not None:
+                _audit(
+                    db,
+                    "public-admin",
+                    f"grant_all_projects_{grant['all_projects_role']}",
+                    "changed",
+                    None,
+                    target=identity.agent,
+                )
             for project, role in sorted(grant["grants"].items()):
                 grant_project(db, project, identity, role, actor="public-admin")
             code = self._issue(db, installation, "code", CODE_SECONDS, login["params"])
@@ -196,7 +233,7 @@ class DeviceStore:
     def installations(self) -> list[Any]:
         with self.database.connection() as db:
             return db.execute(
-                """SELECT i.id, i.name, i.created_at, i.revoked_at,
+                """SELECT i.id, i.name, i.created_at, i.revoked_at, i.all_projects_role,
                           c.metadata->>'client_name' AS agent,
                           COALESCE((SELECT jsonb_object_agg(p.slug, a.role)
                             FROM project_permissions a JOIN projects p ON p.id = a.project_id

@@ -30,12 +30,20 @@ h1, h2 { font-family: Georgia, serif; font-weight: normal; }
 section, article { background: #fffefa; border: 1px solid #d4d9ce;
   border-radius: .75rem; padding: 1rem 1.25rem; margin-bottom: 1rem; }
 label { display: block; margin: .8rem 0; }
-input, textarea, button { font: inherit; border-radius: .4rem; padding: .55rem .7rem; }
-input, textarea { display: block; width: min(100%, 28rem); box-sizing: border-box;
+input, textarea, select, button { font: inherit; border-radius: .4rem; padding: .55rem .7rem; }
+input, textarea, select { display: block; width: min(100%, 28rem); box-sizing: border-box;
   border: 1px solid #778374; margin-top: .3rem; }
 button { background: #244b35; color: #fff; border: 1px solid #244b35; cursor: pointer; }
 code { overflow-wrap: anywhere; } small { color: #4f5b50; }
 ul { padding-left: 1.2rem; } form { margin: .5rem 0; }
+fieldset { border: 1px solid #d4d9ce; border-radius: .4rem; margin: .8rem 0; }
+.choice { display: flex; align-items: baseline; gap: .5rem; margin: .35rem 0; }
+.choice input { width: auto; margin: 0; }
+.project-options { max-height: 14rem; overflow: auto; }
+details { margin: .8rem 0; }
+summary { cursor: pointer; }
+form:has(input[name="scope"][value="all"]:checked) .specific-projects,
+form:has(input[name="scope"][value="specific"]:checked) .all-projects { display: none; }
 """
 PAGE_HEADERS = {
     "Cache-Control": "no-store",
@@ -81,22 +89,33 @@ async def fields(request: Request, origin: str) -> dict[str, str]:
     return data
 
 
-def parse_grants(raw: str) -> dict[str, ProjectRole]:
-    grants: dict[str, ProjectRole] = {}
-    for line in raw.splitlines():
+def parse_grants(values: dict[str, str], role: ProjectRole | None) -> dict[str, ProjectRole]:
+    selected = [
+        ProjectInput(project=name.removeprefix("project:")).project
+        for name in values
+        if name.startswith("project:")
+    ]
+    if selected and role is None:
+        raise ValueError("Choose a role for the selected projects.")
+    grants = dict.fromkeys(selected, role) if role is not None else {}
+    overrides: dict[str, ProjectRole] = {}
+    for line in values.get("grants", "").splitlines():
         if not line.strip():
             continue
-        slug, _, role = (part.strip() for part in line.partition(":"))
+        slug, _, project_role = (part.strip() for part in line.partition(":"))
         project = ProjectInput(project=slug).project
-        if role not in ROLES or project in grants or len(grants) >= 50:
+        if project_role not in ROLES or project in overrides:
             raise ValueError("Invalid or repeated project grant.")
-        grants[project] = ROLES[role]
-    if not grants:
-        raise ValueError("Choose at least one project.")
+        overrides[project] = ROLES[project_role]
+    grants.update(overrides)
+    if not 1 <= len(grants) <= 50:
+        raise ValueError("Choose between one and 50 projects.")
     return grants
 
 
-def grants_list(grants: dict[str, str]) -> str:
+def grants_list(grants: dict[str, str], all_projects_role: str | None) -> str:
+    if all_projects_role is not None:
+        return f"<p>All projects (current and future) · {escape(all_projects_role)}</p>"
     return (
         "<ul>"
         + "".join(
@@ -104,6 +123,48 @@ def grants_list(grants: dict[str, str]) -> str:
             for project, role in sorted(grants.items())
         )
         + "</ul>"
+    )
+
+
+def invitation_form(projects: list[str], values: dict[str, str]) -> str:
+    all_selected = values.get("scope") == "all"
+    specific_checked = "" if all_selected else " checked"
+    all_checked = " checked" if all_selected else ""
+    role = values.get("role", "reader")
+    roles = "".join(
+        f'<option value="{value}"{" selected" if role == value else ""}>{value.title()}</option>'
+        for value in ROLES
+    )
+    options = "".join(
+        f'<label class="choice"><input type="checkbox" name="project:{escape(slug)}"'
+        f"{' checked' if f'project:{slug}' in values else ''}>{escape(slug)}</label>"
+        for slug in projects
+    )
+    details = escape(values.get("grants", "")[:6000])
+    open_details = " open" if not projects or details else ""
+    return (
+        f'<form method="post" action="{ADMIN_PATH}/invite">'
+        f'<input type="hidden" name="id" value="{uuid4().hex}">'
+        "<fieldset><legend>Project access</legend>"
+        '<label class="choice"><input type="radio" name="scope" '
+        f'value="specific"{specific_checked}>'
+        "Specific projects</label>"
+        f'<label class="choice"><input type="radio" name="scope" value="all"{all_checked}>'
+        "All projects</label></fieldset>"
+        f'<label>Role<select name="role">{roles}</select></label>'
+        '<p class="all-projects">This role applies to all current and future projects.</p>'
+        '<div class="specific-projects">'
+        + (
+            f'<fieldset class="project-options"><legend>Projects</legend>{options}</fieldset>'
+            if options
+            else "<p>No projects yet. Enter a project slug below.</p>"
+        )
+        + f"<details{open_details}><summary>Add projects or set individual roles</summary>"
+        '<label>Project permissions<textarea name="grants" rows="3" maxlength="6000" '
+        f'placeholder="springbank:writer">{details}</textarea></label>'
+        "<small>Enter one project and role per line. A role entered here overrides the role "
+        "chosen above for that project.</small></details></div>"
+        "<p><button>Generate code</button></p></form>"
     )
 
 
@@ -175,14 +236,18 @@ class DevicePages:
         response.delete_cookie(ADMIN_COOKIE, secure=True, httponly=True, samesite="strict")
         return response
 
-    async def _panel(self, message: str = "", *, status: int = 200) -> HTMLResponse:
+    async def _panel(
+        self, message: str = "", *, status: int = 200, form: dict[str, str] | None = None
+    ) -> HTMLResponse:
+        projects = await run_in_threadpool(self.store.project_slugs)
         invitations = await run_in_threadpool(self.store.invites)
         installations = await run_in_threadpool(self.store.installations)
         pending = []
         for row in invitations:
             expiry = row["expires_at"].strftime("%Y-%m-%d %H:%M UTC")
             pending.append(
-                f"<article><small>Expires {expiry}</small>{grants_list(row['grants'])}"
+                f"<article><small>Expires {expiry}</small>"
+                f"{grants_list(row['grants'], row['all_projects_role'])}"
                 f'<form method="post" action="{ADMIN_PATH}/revoke-invite">'
                 f'<input type="hidden" name="id" value="{escape(row["id"])}">'
                 "<button>Revoke invitation</button></form></article>"
@@ -200,20 +265,14 @@ class DevicePages:
             devices.append(
                 f"<article><strong>{escape(row['name'])}</strong> · "
                 f"{escape(row['agent'] or 'MCP client')} · {'Allowed' if active else 'Revoked'}"
-                f"{grants_list(row['grants'])}{control}</article>"
+                f"{grants_list(row['grants'], row['all_projects_role'])}{control}</article>"
             )
         return page(
             "Device administration",
             f'<form method="post" action="{ADMIN_PATH}/logout"><button>Sign out</button></form>'
             f"{message}<section><h2>Create invitation</h2>"
-            f'<form method="post" action="{ADMIN_PATH}/invite">'
-            f'<input type="hidden" name="id" value="{uuid4().hex}">'
-            '<label>Project permissions<textarea name="grants" rows="3" maxlength="6000" required '
-            'placeholder="springbank:writer"></textarea></label>'
-            "<small>Enter one project and role per line. "
-            "Roles are reader, writer, and admin.</small>"
-            "<p><button>Generate code</button></p></form></section>"
-            "<h2>Pending invitations</h2>"
+            + invitation_form(projects, form or {})
+            + "</section><h2>Pending invitations</h2>"
             + ("".join(pending) if pending else "<p>No pending invitations.</p>")
             + "<h2>Device installations</h2>"
             + ("".join(devices) if devices else "<p>No registered installations.</p>"),
@@ -235,13 +294,23 @@ class DevicePages:
         try:
             if not ROW_ID.fullmatch(data.get("id", "")):
                 raise ValueError("Invalid invitation form.")
-            grants = parse_grants(data.get("grants", ""))
+            scope = data.get("scope", "specific")
+            role = ROLES.get(data.get("role", ""))
+            if scope == "all" and role is not None:
+                grants, all_projects_role = {}, role
+            elif scope == "specific":
+                grants, all_projects_role = parse_grants(data, role), None
+            else:
+                raise ValueError("Choose a valid project scope and role.")
         except ValueError:
             return await self._panel(
-                "<p>Enter valid, distinct projects and roles before creating an invitation.</p>",
+                "<p>Choose a valid role and scope. Select up to 50 specific projects.</p>",
                 status=400,
+                form=data,
             )
-        code = await run_in_threadpool(self.store.create_invite, data["id"], grants)
+        code = await run_in_threadpool(
+            self.store.create_invite, data["id"], grants, all_projects_role=all_projects_role
+        )
         if code is None:
             return await self._panel("<p>This invitation was already created.</p>", status=409)
         return await self._panel(

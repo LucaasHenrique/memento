@@ -62,11 +62,28 @@ def grant_project(
 
 
 class AccessService:
-    def __init__(self, database: PostgresDatabase) -> None:
+    def __init__(self, database: PostgresDatabase, *, allow_all_projects: bool = False) -> None:
         self.database = database
+        self.allow_all_projects = allow_all_projects
+
+    def _all_projects_role(self, connection: Connection, identity: Identity) -> ProjectRole | None:
+        if not self.allow_all_projects:
+            return None
+        device = connection.execute(
+            """SELECT all_projects_role FROM device_installations
+               WHERE principal = ? AND revoked_at IS NULL""",
+            (identity.agent,),
+        ).fetchone()
+        return device["all_projects_role"] if device else None
 
     def require(
-        self, identity: Identity, project: str, operation: str, required: ProjectRole
+        self,
+        identity: Identity,
+        project: str,
+        operation: str,
+        required: ProjectRole,
+        *,
+        creates_project: bool = False,
     ) -> ProjectRole:
         with self.database.connection(write=True) as connection:
             row = connection.execute(
@@ -75,7 +92,11 @@ class AccessService:
                    WHERE p.slug = ?""",
                 (identity.agent, project),
             ).fetchone()
-            allowed = row is not None and ROLE_RANK.get(row["role"], 0) >= ROLE_RANK[required]
+            all_projects_role = self._all_projects_role(connection, identity)
+            role = all_projects_role or (row["role"] if row is not None else None)
+            allowed = (
+                row is not None or (creates_project and all_projects_role is not None)
+            ) and ROLE_RANK.get(role, 0) >= ROLE_RANK[required]
             _audit(
                 connection,
                 identity.agent,
@@ -83,17 +104,19 @@ class AccessService:
                 "allowed" if allowed else "denied",
                 row["id"] if row else None,
             )
-        if not allowed or row is None:
+        if not allowed or role is None:
             raise AccessDenied("Access denied for this project and operation.")
-        return row["role"]
+        return role
 
     def list_projects(self, identity: Identity, request: ListProjectsInput) -> ProjectPage:
         with self.database.connection(write=True) as connection:
+            all_projects = self._all_projects_role(connection, identity) is not None
             rows = connection.execute(
                 """SELECT p.* FROM projects p
-                   JOIN project_permissions acl ON p.id = acl.project_id
-                   WHERE acl.principal = ? AND p.id > ? ORDER BY p.id LIMIT ?""",
-                (identity.agent, request.cursor or 0, request.limit + 1),
+                   LEFT JOIN project_permissions acl ON acl.project_id = p.id AND acl.principal = ?
+                   WHERE (? OR acl.principal IS NOT NULL) AND p.id > ?
+                   ORDER BY p.id LIMIT ?""",
+                (identity.agent, all_projects, request.cursor or 0, request.limit + 1),
             ).fetchall()
             _audit(connection, identity.agent, "list_projects", "allowed", None)
         projects = [Project(**dict(row)) for row in rows[: request.limit]]

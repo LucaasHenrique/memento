@@ -13,9 +13,16 @@ import pytest
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
+from memento import postgres as postgres_module
 from memento.__main__ import build_http_app
 from memento.config import ConfigurationError, Settings
+from memento.device_store import DeviceStore, secret_digest
 from memento.http_guard import SecureHttpGuard
+from memento.identity import Identity
+from memento.models import ListProjectsInput, SaveMemory
+from memento.postgres import PostgresDatabase
+from memento.services.access import AccessService, grant_project
+from memento.services.memory import MemoryService
 from scripts.smoke_test import call
 
 ORIGIN = "https://memento.example.test"
@@ -97,8 +104,8 @@ async def admin_sign_in(http: httpx2.AsyncClient) -> None:
     )
 
 
-async def invite(http: httpx2.AsyncClient, grants: str) -> str:
-    invitation = {"id": uuid4().hex, "grants": grants}
+async def invite(http: httpx2.AsyncClient, grants: str = "", **fields: str) -> str:
+    invitation = {"id": uuid4().hex, "grants": grants, **fields}
     response = await http.post(ADMIN + "/invite", headers=BROWSER, data=invitation)
     assert response.status_code == 201, response.text
     replay = await http.post(ADMIN + "/invite", headers=BROWSER, data=invitation)
@@ -347,3 +354,125 @@ async def test_expired_and_revoked_invitations_denied(browser, postgres) -> None
         result = await http.post(ADMIN + "/revoke-invite", headers=BROWSER, data={"id": row["id"]})
         assert result.status_code == 303
         assert (await enroll(http, handle, revoked)).status_code == 400
+
+
+async def test_invitation_scope_applies_roles_to_current_and_future_projects(browser, postgres):
+    data = {
+        "agent": "fixture",
+        "title": "A memory",
+        "content": "Present before the agent enrolled",
+        "category": "note",
+    }
+    memory = MemoryService(postgres).save_memory(SaveMemory(project="existing", **data))
+    async with browser as http:
+        await admin_sign_in(http)
+        panel = (await http.get(ADMIN)).text
+        assert 'name="scope" value="specific" checked' in panel
+        assert 'name="scope" value="all"' in panel
+        assert 'name="project:existing"' in panel
+
+        invalid = await http.post(
+            ADMIN + "/invite", headers=BROWSER, data={"id": uuid4().hex, "scope": "all"}
+        )
+        assert invalid.status_code == 400
+        assert 'name="scope" value="all" checked' in invalid.text
+
+        invitations = {
+            "selected": await invite(
+                http, scope="specific", role="writer", **{"project:existing": "on"}
+            ),
+            "reader": await invite(http, scope="all", role="reader"),
+            "writer": await invite(http, scope="all", role="writer"),
+        }
+        assert "All projects (current and future) · writer" in (await http.get(ADMIN)).text
+        tokens = {}
+        for name, invitation in invitations.items():
+            client_id, verifier, handle = await pending(http)
+            code = callback_code(await enroll(http, handle, invitation, name=name))
+            issued = await exchange(http, client_id, verifier, code)
+            assert issued.status_code == 200
+            tokens[name] = issued.json()
+
+        assert await valid_projects(http, tokens["writer"]["access_token"]) == ["existing"]
+        async with authorized_client(http, tokens["writer"]["access_token"]) as session:
+            written = await call(session, "save_memory", project="future", **data)
+            assert written["project"] == "future"
+            failure = await session.call_tool(
+                "delete_memory", {"project": "existing", "memory_id": memory.id, "confirm": True}
+            )
+            assert failure.is_error
+            first = await call(session, "list_projects", limit=1)
+            second = await call(session, "list_projects", cursor=first["next_cursor"], limit=1)
+            assert [page["projects"][0]["slug"] for page in (first, second)] == [
+                "existing",
+                "future",
+            ]
+
+        assert await valid_projects(http, tokens["selected"]["access_token"]) == ["existing"]
+        async with authorized_client(http, tokens["selected"]["access_token"]) as session:
+            await call(session, "save_memory", project="existing", **data)
+            assert (await session.call_tool("get_context", {"project": "future"})).is_error
+        async with authorized_client(http, tokens["reader"]["access_token"]) as session:
+            for project in ("existing", "future"):
+                context = await call(session, "get_context", project=project)
+                assert "Present before the agent enrolled" in str(context)
+            for project in ("future", "yet-uncreated"):
+                assert (
+                    await session.call_tool("save_memory", {"project": project, **data})
+                ).is_error
+
+        panel = (await http.get(ADMIN)).text
+        writer = re.search(
+            r"<strong>writer</strong>.*?All projects \(current and future\) · writer"
+            r".*?name=\"id\" value=\"([a-f0-9]{32})\"",
+            panel,
+            re.DOTALL,
+        )
+        assert writer is not None
+        revoked = await http.post(ADMIN + "/revoke", headers=BROWSER, data={"id": writer[1]})
+        assert revoked.status_code == 303
+        assert (
+            await http.get(
+                "/mcp", headers={"Authorization": f"Bearer {tokens['writer']['access_token']}"}
+            )
+        ).status_code == 401
+        assert await valid_projects(http, tokens["reader"]["access_token"]) == [
+            "existing",
+            "future",
+        ]
+
+
+def test_project_scope_upgrade_preserves_legacy_installations_and_invites(
+    postgres_dsn: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = PostgresDatabase(postgres_dsn)
+    identity = Identity(ORIGIN + "/", "legacy-device")
+    another = Identity(ORIGIN + "/", "another-device")
+    with monkeypatch.context() as old:
+        old.setattr(postgres_module, "POSTGRES_MIGRATIONS", postgres_module.POSTGRES_MIGRATIONS[:4])
+        database.initialize()
+        with database.connection(write=True) as db:
+            db.execute("INSERT INTO device_clients (id, metadata) VALUES ('legacy', '{}')")
+            db.execute(
+                """INSERT INTO device_installations (id, client_id, issuer, name, principal)
+                   VALUES (?, 'legacy', ?, 'Old laptop', ?)""",
+                (identity.subject, identity.issuer, identity.agent),
+            )
+            db.execute(
+                """INSERT INTO device_invites (id, digest, issuer, grants, expires_at)
+                   VALUES ('old-invitation', ?, ?, '{"other":"reader"}',
+                           now() + interval '5 minutes')""",
+                (secret_digest("legacy-code"), identity.issuer),
+            )
+            grant_project(db, "existing", identity, "writer", actor="test")
+            grant_project(db, "other", another, "reader", actor="test")
+
+    database.initialize()
+    store = DeviceStore(database, identity.issuer)
+    assert store.installations()[0]["all_projects_role"] is None
+    pending = store.invites()[0]
+    assert pending["all_projects_role"] is None and pending["grants"] == {"other": "reader"}
+    access = AccessService(database, allow_all_projects=True)
+    assert [p.slug for p in access.list_projects(identity, ListProjectsInput()).projects] == [
+        "existing"
+    ]

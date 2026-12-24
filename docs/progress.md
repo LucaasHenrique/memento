@@ -342,4 +342,14 @@ and the SQLite smoke test passed. A disposable Compose deployment accepted an
 authenticated MCP write over HTTPS and returned the same memory after the
 Memento container was recreated. Codex CLI 0.180.0 and OpenCode CLI 2.6.7
 both completed native OAuth login with separate invitations and appeared in
-the device panel. Deployment on a public VM remains pending.
+the device panel.
+
+The public VM started with a trusted Let's Encrypt certificate. An external
+request to MCP returned HTTP 401 and advertised OAuth discovery. Browser form
+submission exposed a referrer policy that caused same-origin POSTs to send
+`Origin: null`. The page policy now preserves the origin on same-origin
+submissions. All **84 tests** and the SQLite smoke test passed again. The
+origin checks reject missing, null, and foreign origins on protected forms.
+Firefox 155 reproduced the original rejection and verified sign-in, invitation
+creation, enrollment and the OAuth callback, device revocation, and sign-out
+with the corrected build. The fix still needs to be deployed on the public VM.

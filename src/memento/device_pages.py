@@ -44,7 +44,8 @@ PAGE_HEADERS = {
         "frame-ancestors 'none'; form-action 'self' http://127.0.0.1:* "
         "http://localhost:* http://[::1]:*"
     ),
-    "Referrer-Policy": "no-referrer",
+    # Preserve Origin on same-origin form POSTs and suppress cross-origin referrers.
+    "Referrer-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
 }
 

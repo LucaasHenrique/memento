@@ -81,6 +81,9 @@ def browser(postgres, postgres_dsn: str, tmp_path: Path):
 
 
 async def admin_sign_in(http: httpx2.AsyncClient) -> None:
+    page = await http.get(ADMIN)
+    assert page.status_code == 200
+    assert page.headers["referrer-policy"] == "same-origin"
     before = await http.post(
         ADMIN + "/invite", headers=BROWSER, data={"id": uuid4().hex, "grants": "alpha:writer"}
     )
@@ -148,6 +151,7 @@ async def pending(http: httpx2.AsyncClient, name: str = "Codex") -> tuple[str, s
     page = await http.get(location)
     assert page.status_code == 200
     assert "Invitation code" in page.text
+    assert page.headers["referrer-policy"] == "same-origin"
     return client_id, verifier, handle
 
 
@@ -231,10 +235,13 @@ async def test_public_invitation_uses_native_oauth_and_revokes_only_its_device(b
         assert invalid.status_code == 400
 
         await admin_sign_in(browser)
-        csrf = await browser.post(
-            ADMIN + "/invite", data={"id": uuid4().hex, "grants": "alpha:writer"}
-        )
-        assert csrf.status_code == 403
+        for headers in ({}, {"Origin": "null"}, {"Origin": "https://elsewhere.example.test"}):
+            csrf = await browser.post(
+                ADMIN + "/invite",
+                headers=headers,
+                data={"id": uuid4().hex, "grants": "alpha:writer"},
+            )
+            assert csrf.status_code == 403
         invitation = await invite(browser, "alpha:writer\nbeta:reader")
         client_id, verifier, handle = await pending(browser, "Codex")
         foreign = await browser.get(

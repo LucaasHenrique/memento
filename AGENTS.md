@@ -9,6 +9,8 @@
 - Use Python 3.12 or later and preserve the lockfile. Run `uv sync --locked`,
   `uv run --locked ruff check .`, `uv run --locked ruff format --check .`, and
   `uv run --locked pytest -q`.
+- After each implementation, run the relevant checks and commit the changes.
+  Use small, focused commits with concise English messages.
 - Use temporary databases for SQLite tests and the smoke test. For the full
   suite, set `MEMENTO_TEST_POSTGRES_DSN` to a dedicated PostgreSQL test
   database and `MEMENTO_TEST_MODEL_DIR` to the verified model directory.

@@ -368,3 +368,15 @@ model. The tests covered a version 4 database, projects added after
 enrollment, role enforcement, and revocation. The SQLite smoke test, Ruff,
 and the lockfile check passed. Firefox 155 submitted invitations for both
 scopes against a disposable HTTPS deployment.
+
+### Device panel layout
+
+The device panel places invitation creation alongside active installations and
+pending invitations on wide screens and stacks the sections on narrow screens.
+The invitation result shows the granted scope beside a copy action. Sign-in
+and enrollment use the same typography and form controls.
+
+Firefox 155 verified the layout at 1440 and 390 pixels and exercised sign-in,
+both invitation scopes, clipboard feedback, and revocation. All **86 tests**
+passed with PostgreSQL and the semantic model. The SQLite smoke test and Ruff
+passed, and the built wheel includes the panel stylesheet and copy script.

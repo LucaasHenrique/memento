@@ -74,9 +74,9 @@ Changing the administrator secret expires existing browser admin sessions.
      projects created after enrollment. With the Writer or Admin role, the
      agent can initialize a new project through its first memory, checkpoint,
      or agent registration.
-3. Select **Generate code**. Share the displayed code privately with the
-   intended user. The code expires after 15 minutes or upon its first
-   successful redemption.
+3. Select **Generate code**. The panel displays the code and the access it
+   grants. Use **Copy code** to share it privately with the intended user.
+   The code expires after 15 minutes or upon its first successful redemption.
 
 The available project roles are
 [reader, writer, and admin](authentication.md#assign-project-permissions).

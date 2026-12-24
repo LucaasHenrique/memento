@@ -1,6 +1,7 @@
 import re
 from hmac import compare_digest
 from html import escape
+from pathlib import Path
 from secrets import token_urlsafe
 from uuid import uuid4
 
@@ -8,7 +9,7 @@ from mcp.server.auth.provider import AuthorizationParams, construct_redirect_uri
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, RedirectResponse, Response
+from starlette.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
 from memento.access_models import ProjectRole
@@ -17,38 +18,16 @@ from memento.device_store import ADMIN_SECONDS, DeviceStore, secret_digest
 from memento.models import ProjectInput
 
 ADMIN_PATH = "/admin/devices"
+ASSETS = Path(__file__).with_name("web")
 ADMIN_COOKIE = "__Host-memento-admin"
 ROLES: dict[str, ProjectRole] = {"reader": "reader", "writer": "writer", "admin": "admin"}
 OPAQUE = re.compile(r"[A-Za-z0-9_-]{43}")
 INVITE = re.compile(r"[A-Za-z0-9_-]{32}")
 ROW_ID = re.compile(r"[0-9a-f]{32}")
-STYLE = """
-:root { color-scheme: light; color: #20241f; background: #f4f2eb;
-  font-family: system-ui, sans-serif; }
-main { max-width: 55rem; margin: 4rem auto; padding: 0 1.25rem; }
-h1, h2 { font-family: Georgia, serif; font-weight: normal; }
-section, article { background: #fffefa; border: 1px solid #d4d9ce;
-  border-radius: .75rem; padding: 1rem 1.25rem; margin-bottom: 1rem; }
-label { display: block; margin: .8rem 0; }
-input, textarea, select, button { font: inherit; border-radius: .4rem; padding: .55rem .7rem; }
-input, textarea, select { display: block; width: min(100%, 28rem); box-sizing: border-box;
-  border: 1px solid #778374; margin-top: .3rem; }
-button { background: #244b35; color: #fff; border: 1px solid #244b35; cursor: pointer; }
-code { overflow-wrap: anywhere; } small { color: #4f5b50; }
-ul { padding-left: 1.2rem; } form { margin: .5rem 0; }
-fieldset { border: 1px solid #d4d9ce; border-radius: .4rem; margin: .8rem 0; }
-.choice { display: flex; align-items: baseline; gap: .5rem; margin: .35rem 0; }
-.choice input { width: auto; margin: 0; }
-.project-options { max-height: 14rem; overflow: auto; }
-details { margin: .8rem 0; }
-summary { cursor: pointer; }
-form:has(input[name="scope"][value="all"]:checked) .specific-projects,
-form:has(input[name="scope"][value="specific"]:checked) .all-projects { display: none; }
-"""
 PAGE_HEADERS = {
     "Cache-Control": "no-store",
     "Content-Security-Policy": (
-        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
+        "default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; "
         "frame-ancestors 'none'; form-action 'self' http://127.0.0.1:* "
         "http://localhost:* http://[::1]:*"
     ),
@@ -58,15 +37,48 @@ PAGE_HEADERS = {
 }
 
 
-def page(title: str, content: str, *, status: int = 200) -> HTMLResponse:
+def page(
+    title: str,
+    content: str,
+    *,
+    status: int = 200,
+    sign_out: str = "",
+    copy_code: bool = False,
+) -> HTMLResponse:
+    if sign_out:
+        main = (
+            f'<main class="shell workspace"><div class="page-heading"><h1>{title}</h1>'
+            "<p>Manage the agents that can connect to this hub.</p></div>"
+            f"{content}</main>"
+        )
+    else:
+        main = (
+            '<main class="access-shell"><div class="panel access-panel">'
+            f"<h1>{title}</h1>{content}</div></main>"
+        )
+    script = f'<script src="{ADMIN_PATH}/panel.js" defer></script>' if copy_code else ""
     return HTMLResponse(
-        f'<!doctype html><html lang="en"><meta charset="utf-8">'
-        f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-        f"<title>{title} · Memento</title><style>{STYLE}</style>"
-        f"<main><h1>{title}</h1>{content}</main></html>",
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f'<title>{title} · Memento</title><link rel="stylesheet" href="{ADMIN_PATH}/panel.css">'
+        f'{script}</head><body><header class="topbar"><div class="shell">'
+        f'<a class="brand" href="{ADMIN_PATH}"><span class="brand-mark" aria-hidden="true"></span>'
+        f"Memento</a>{sign_out}</div></header>{main}</body></html>",
         status_code=status,
         headers=PAGE_HEADERS,
     )
+
+
+def panel_style(_request: Request) -> FileResponse:
+    return FileResponse(ASSETS / "devices.css", media_type="text/css", headers=PAGE_HEADERS)
+
+
+def panel_script(_request: Request) -> FileResponse:
+    return FileResponse(ASSETS / "devices.js", media_type="text/javascript", headers=PAGE_HEADERS)
+
+
+def notice(message: str) -> str:
+    return f'<p class="notice" role="alert">{escape(message)}</p>'
 
 
 def redirect(url: str) -> RedirectResponse:
@@ -115,11 +127,14 @@ def parse_grants(values: dict[str, str], role: ProjectRole | None) -> dict[str, 
 
 def grants_list(grants: dict[str, str], all_projects_role: str | None) -> str:
     if all_projects_role is not None:
-        return f"<p>All projects (current and future) · {escape(all_projects_role)}</p>"
+        return (
+            '<ul class="grants"><li class="hub-grant">All projects (current and future)'
+            f'<span class="grant-role">{escape(all_projects_role)}</span></li></ul>'
+        )
     return (
-        "<ul>"
+        '<ul class="grants">'
         + "".join(
-            f"<li><code>{escape(project)}</code> · {escape(role)}</li>"
+            f'<li><code>{escape(project)}</code><span class="grant-role">{escape(role)}</span></li>'
             for project, role in sorted(grants.items())
         )
         + "</ul>"
@@ -136,7 +151,7 @@ def invitation_form(projects: list[str], values: dict[str, str]) -> str:
         for value in ROLES
     )
     options = "".join(
-        f'<label class="choice"><input type="checkbox" name="project:{escape(slug)}"'
+        f'<label class="project-choice"><input type="checkbox" name="project:{escape(slug)}"'
         f"{' checked' if f'project:{slug}' in values else ''}>{escape(slug)}</label>"
         for slug in projects
     )
@@ -145,26 +160,41 @@ def invitation_form(projects: list[str], values: dict[str, str]) -> str:
     return (
         f'<form method="post" action="{ADMIN_PATH}/invite">'
         f'<input type="hidden" name="id" value="{uuid4().hex}">'
-        "<fieldset><legend>Project access</legend>"
-        '<label class="choice"><input type="radio" name="scope" '
+        '<div class="panel-body form-fields"><fieldset class="scope-options">'
+        "<legend>Project access</legend>"
+        '<label class="scope-card"><input type="radio" name="scope" '
         f'value="specific"{specific_checked}>'
-        "Specific projects</label>"
-        f'<label class="choice"><input type="radio" name="scope" value="all"{all_checked}>'
-        "All projects</label></fieldset>"
-        f'<label>Role<select name="role">{roles}</select></label>'
-        '<p class="all-projects">This role applies to all current and future projects.</p>'
+        "<span><strong>Specific projects</strong><small>Choose which projects to share.</small>"
+        "</span></label>"
+        f'<label class="scope-card"><input type="radio" name="scope" value="all"{all_checked}>'
+        "<span><strong>All projects</strong><small>Includes future projects.</small>"
+        "</span></label></fieldset>"
+        '<label class="field"><span class="field-label">Role</span>'
+        f'<select name="role">{roles}</select></label>'
+        '<p class="all-projects">This role applies to the entire hub.</p>'
         '<div class="specific-projects">'
         + (
-            f'<fieldset class="project-options"><legend>Projects</legend>{options}</fieldset>'
+            '<fieldset class="project-options"><legend>Projects</legend>'
+            f'<div class="project-list">{options}</div></fieldset>'
             if options
-            else "<p>No projects yet. Enter a project slug below.</p>"
+            else "<p>Enter a project slug below to create its first grant.</p>"
         )
         + f"<details{open_details}><summary>Add projects or set individual roles</summary>"
-        '<label>Project permissions<textarea name="grants" rows="3" maxlength="6000" '
+        '<label class="field"><span class="field-label">Project permissions</span>'
+        '<textarea name="grants" rows="3" maxlength="6000" '
         f'placeholder="springbank:writer">{details}</textarea></label>'
-        "<small>Enter one project and role per line. A role entered here overrides the role "
-        "chosen above for that project.</small></details></div>"
-        "<p><button>Generate code</button></p></form>"
+        "<small>Use one project and role per line. These roles override the role above "
+        "for the listed projects.</small></details></div></div>"
+        '<div class="panel-footer"><button class="button primary">Generate code</button></div>'
+        "</form>"
+    )
+
+
+def revoke_button(action: str, label: str, identifier: str) -> str:
+    return (
+        f'<form method="post" action="{ADMIN_PATH}/{action}">'
+        f'<input type="hidden" name="id" value="{escape(identifier)}">'
+        f'<button class="button destructive">{label}</button></form>'
     )
 
 
@@ -177,6 +207,8 @@ class DevicePages:
         return [
             Route("/enroll", self.enroll, methods=["GET", "POST"]),
             Route(ADMIN_PATH, self.admin, methods=["GET"]),
+            Route(ADMIN_PATH + "/panel.css", panel_style),
+            Route(ADMIN_PATH + "/panel.js", panel_script),
             Route(ADMIN_PATH + "/login", self.login, methods=["POST"]),
             Route(ADMIN_PATH + "/logout", self.logout, methods=["POST"]),
             Route(ADMIN_PATH + "/invite", self.invite, methods=["POST"]),
@@ -197,10 +229,12 @@ class DevicePages:
     def _login_page(self, message: str = "", *, status: int = 200) -> HTMLResponse:
         return page(
             "Device administration",
-            f'{message}<section><form method="post" action="{ADMIN_PATH}/login">'
-            '<label>Administrator secret<input name="password" type="password" required '
+            "<p>Enter the administrator secret to manage devices and invitations.</p>"
+            f'{message}<form class="form-fields" method="post" action="{ADMIN_PATH}/login">'
+            '<label class="field"><span class="field-label">Administrator secret</span>'
+            '<input name="password" type="password" required '
             'maxlength="128" autocomplete="current-password"></label>'
-            "<button>Sign in</button></form></section>",
+            '<button class="button primary">Sign in</button></form>',
             status=status,
         )
 
@@ -210,7 +244,7 @@ class DevicePages:
         if len(supplied) > 128 or not compare_digest(
             secret_digest(supplied), self.settings.admin_digest
         ):
-            return self._login_page("<p>Invalid administrator secret.</p>", status=401)
+            return self._login_page(notice("Invalid administrator secret."), status=401)
         old_session = await self._admin_session(request)
         if old_session:
             await run_in_threadpool(self.store.remove_admin_session, old_session)
@@ -237,46 +271,68 @@ class DevicePages:
         return response
 
     async def _panel(
-        self, message: str = "", *, status: int = 200, form: dict[str, str] | None = None
+        self,
+        message: str = "",
+        *,
+        status: int = 200,
+        form: dict[str, str] | None = None,
+        copy_code: bool = False,
     ) -> HTMLResponse:
         projects = await run_in_threadpool(self.store.project_slugs)
         invitations = await run_in_threadpool(self.store.invites)
         installations = await run_in_threadpool(self.store.installations)
+        installations.sort(key=lambda row: row["revoked_at"] is not None)
         pending = []
         for row in invitations:
-            expiry = row["expires_at"].strftime("%Y-%m-%d %H:%M UTC")
+            expires = row["expires_at"]
+            expiry = expires.strftime("%d %b %Y, %H:%M UTC")
+            control = revoke_button("revoke-invite", "Revoke invitation", row["id"])
             pending.append(
-                f"<article><small>Expires {expiry}</small>"
-                f"{grants_list(row['grants'], row['all_projects_role'])}"
-                f'<form method="post" action="{ADMIN_PATH}/revoke-invite">'
-                f'<input type="hidden" name="id" value="{escape(row["id"])}">'
-                "<button>Revoke invitation</button></form></article>"
+                '<article class="entry">'
+                f'<time datetime="{expires.isoformat()}">Expires {expiry}</time>'
+                '<div class="entry-bottom">'
+                f"{grants_list(row['grants'], row['all_projects_role'])}{control}"
+                "</div></article>"
             )
         devices = []
+        active_count = 0
         for row in installations:
             active = row["revoked_at"] is None
-            control = (
-                f'<form method="post" action="{ADMIN_PATH}/revoke">'
-                f'<input type="hidden" name="id" value="{escape(row["id"])}">'
-                "<button>Revoke access</button></form>"
-                if active
-                else ""
-            )
+            active_count += active
+            control = revoke_button("revoke", "Revoke access", row["id"]) if active else ""
+            added = row["created_at"].strftime("%d %b %Y")
             devices.append(
-                f"<article><strong>{escape(row['name'])}</strong> · "
-                f"{escape(row['agent'] or 'MCP client')} · {'Allowed' if active else 'Revoked'}"
-                f"{grants_list(row['grants'], row['all_projects_role'])}{control}</article>"
+                '<article class="entry"><div class="entry-heading">'
+                f'<div class="entry-identity"><h3>{escape(row["name"])}</h3>'
+                f"<small>{escape(row['agent'] or 'MCP client')} · Added {added}</small></div>"
+                f'<span class="chip {"active" if active else "revoked"}">'
+                f"{'Allowed' if active else 'Revoked'}</span></div>"
+                '<div class="entry-bottom">'
+                f"{grants_list(row['grants'], row['all_projects_role'])}{control}"
+                "</div></article>"
             )
         return page(
-            "Device administration",
-            f'<form method="post" action="{ADMIN_PATH}/logout"><button>Sign out</button></form>'
-            f"{message}<section><h2>Create invitation</h2>"
+            "Device access",
+            f'{message}<div class="dashboard-grid">'
+            '<section class="panel" aria-labelledby="create-invitation">'
+            '<div class="panel-heading"><h2 id="create-invitation">Create invitation</h2></div>'
             + invitation_form(projects, form or {})
-            + "</section><h2>Pending invitations</h2>"
-            + ("".join(pending) if pending else "<p>No pending invitations.</p>")
-            + "<h2>Device installations</h2>"
-            + ("".join(devices) if devices else "<p>No registered installations.</p>"),
+            + '</section><div class="records">'
+            '<section class="panel" aria-labelledby="installations-title">'
+            '<div class="panel-heading"><h2 id="installations-title">Device installations</h2>'
+            f'<span class="chip">{active_count} active</span></div>'
+            + ("".join(devices) if devices else '<p class="empty">No registered installations.</p>')
+            + '</section><section class="panel" aria-labelledby="pending-title">'
+            '<div class="panel-heading"><h2 id="pending-title">Pending invitations</h2>'
+            f'<span class="chip">{len(invitations)} pending</span></div>'
+            + ("".join(pending) if pending else '<p class="empty">No pending invitations.</p>')
+            + "</section></div></div>",
             status=status,
+            sign_out=(
+                f'<form method="post" action="{ADMIN_PATH}/logout">'
+                '<button class="button sign-out">Sign out</button></form>'
+            ),
+            copy_code=copy_code,
         )
 
     async def admin(self, request: Request) -> Response:
@@ -304,7 +360,7 @@ class DevicePages:
                 raise ValueError("Choose a valid project scope and role.")
         except ValueError:
             return await self._panel(
-                "<p>Choose a valid role and scope. Select up to 50 specific projects.</p>",
+                notice("Choose a valid role and scope. Select up to 50 specific projects."),
                 status=400,
                 form=data,
             )
@@ -312,12 +368,17 @@ class DevicePages:
             self.store.create_invite, data["id"], grants, all_projects_role=all_projects_role
         )
         if code is None:
-            return await self._panel("<p>This invitation was already created.</p>", status=409)
+            return await self._panel(notice("This invitation was already created."), status=409)
         return await self._panel(
-            "<section><h2>Invitation code</h2>"
-            f"<p><code>{escape(code)}</code></p>"
-            "<p>Share it with the intended user. It expires in 15 minutes.</p></section>",
+            '<section class="invitation-result" aria-labelledby="invitation-title">'
+            '<h2 id="invitation-title">Invitation code</h2>'
+            "<p>Share this code with the intended user. It expires in 15 minutes.</p>"
+            f'<div class="code-row"><code id="invitation-code">{escape(code)}</code>'
+            '<button class="button secondary" id="copy-invitation" type="button" hidden>'
+            'Copy code</button><span class="copy-status" id="copy-status" role="status"></span>'
+            "</div>" + grants_list(grants, all_projects_role) + "</section>",
             status=201,
+            copy_code=True,
         )
 
     async def revoke_invite(self, request: Request) -> Response:
@@ -361,17 +422,17 @@ class DevicePages:
                         iss=self.store.issuer,
                     )
                 )
-            message = "<p>Check the device name and use a valid, unused invitation.</p>"
+            message = notice("Check the device name and use a valid, unused invitation.")
             status = 400
         return page(
             "Connect an agent",
-            f"<section><p>Authorize <strong>{escape(agent)}</strong> on this device.</p>{message}"
-            '<form method="post" action="/enroll">'
+            f"<p>Authorize <strong>{escape(agent)}</strong> on this device.</p>{message}"
+            '<form class="form-fields" method="post" action="/enroll">'
             f'<input type="hidden" name="request" value="{escape(handle)}">'
-            f'<label>Device name<input name="name" maxlength="100" value="{escape(name)}" '
-            "required></label>"
-            '<label>Invitation code<input name="invite" type="password" required '
-            'autocomplete="off" maxlength="32"></label>'
-            "<button>Allow access</button></form></section>",
+            '<label class="field"><span class="field-label">Device name</span>'
+            f'<input name="name" maxlength="100" value="{escape(name)}" required></label>'
+            '<label class="field"><span class="field-label">Invitation code</span>'
+            '<input name="invite" type="password" required autocomplete="off" maxlength="32">'
+            '</label><button class="button primary">Allow access</button></form>',
             status=status,
         )

@@ -91,6 +91,11 @@ async def admin_sign_in(http: httpx2.AsyncClient) -> None:
     page = await http.get(ADMIN)
     assert page.status_code == 200
     assert page.headers["referrer-policy"] == "same-origin"
+    assert 'href="/admin/devices/panel.css"' in page.text
+    assert "style-src 'self'" in page.headers["content-security-policy"]
+    style = await http.get(ADMIN + "/panel.css")
+    assert style.status_code == 200
+    assert style.headers["content-type"].startswith("text/css")
     before = await http.post(
         ADMIN + "/invite", headers=BROWSER, data={"id": uuid4().hex, "grants": "alpha:writer"}
     )
@@ -110,7 +115,12 @@ async def invite(http: httpx2.AsyncClient, grants: str = "", **fields: str) -> s
     assert response.status_code == 201, response.text
     replay = await http.post(ADMIN + "/invite", headers=BROWSER, data=invitation)
     assert replay.status_code == 409
-    match = re.search(r"Invitation code</h2><p><code>([A-Za-z0-9_-]{32})</code>", response.text)
+    assert 'src="/admin/devices/panel.js"' in response.text
+    assert "script-src 'self'" in response.headers["content-security-policy"]
+    script = await http.get(ADMIN + "/panel.js")
+    assert script.status_code == 200
+    assert script.headers["content-type"].startswith("text/javascript")
+    match = re.search(r'<code id="invitation-code">([A-Za-z0-9_-]{32})</code>', response.text)
     assert match is not None
     return match[1]
 
@@ -384,7 +394,10 @@ async def test_invitation_scope_applies_roles_to_current_and_future_projects(bro
             "reader": await invite(http, scope="all", role="reader"),
             "writer": await invite(http, scope="all", role="writer"),
         }
-        assert "All projects (current and future) · writer" in (await http.get(ADMIN)).text
+        assert (
+            'All projects (current and future)<span class="grant-role">writer</span>'
+            in (await http.get(ADMIN)).text
+        )
         tokens = {}
         for name, invitation in invitations.items():
             client_id, verifier, handle = await pending(http)
@@ -423,7 +436,7 @@ async def test_invitation_scope_applies_roles_to_current_and_future_projects(bro
 
         panel = (await http.get(ADMIN)).text
         writer = re.search(
-            r"<strong>writer</strong>.*?All projects \(current and future\) · writer"
+            r'<h3>writer</h3>.*?All projects \(current and future\)<span class="grant-role">writer'
             r".*?name=\"id\" value=\"([a-f0-9]{32})\"",
             panel,
             re.DOTALL,
